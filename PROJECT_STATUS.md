@@ -8,7 +8,7 @@ Last updated: 26 December 2026
 | --- | --- |
 | Product | Ghar Ki Gita |
 | Deadline | Evening of 29 December 2026 |
-| Current gate | Local MVP is running. Cloud accounts are still not connected |
+| Current gate | Local accounts, family codes, and private storage path are in place. Cloud keys are still missing |
 | Application code | Built |
 | Git repository | Initialized locally on `main`. No remote yet |
 | Accounts | None created yet |
@@ -21,15 +21,17 @@ Last updated: 26 December 2026
 - `api/` FastAPI + worker
 - `supabase/migrations/001_init.sql`
 - `supabase/migrations/002_sarvam_jobs.sql`
+- `supabase/migrations/003_family_codes.sql`
+- `supabase/migrations/004_private_storage.sql`
 - 700 imported verses
 - Local SQLite + private file storage for development
 - Sarvam worker path: Saaras v4 Batch, Translate, Bulbul v4 Flash, cache and one-job queue
 
 ## Local verification
 
-- Demo sign-in works
+- Sign up creates an account and a return code. Log in restores that account and does not create a new one
 - Today, Done, chapters, and verse screens work
-- Family create works
+- Family create issues a short join code. Join stays pending until the keeper approves. Members never see the code
 - Elder link opens one question with consent
 - Original audio upload stores a checksum and becomes playable
 - Outsider family access returns 404
@@ -38,14 +40,15 @@ Last updated: 26 December 2026
 - Opening a verse no longer queues Bulbul. Listen asks for one cached Sanskrit clip and later plays reuse that file
 - Each verse has a play/pause timeline. The recitation uses Bulbul v4 Flash once, then the stored MP3
 - Family answers use Saaras Batch only. Repeat confirm does not start a second job
-- Backend tests: 14 passed, including privacy, cache reuse, verse neighbors, and Sarvam credit guards
+- Backend tests: 16 passed, including privacy, cache reuse, verse neighbors, Sarvam credit guards, login restore, and family-code join
+- Browser: sign up showed a return code, log in restored the same house, family create showed a short code, join stayed pending, keeper approval made the member active
 - `/health` reports 700 verses. Live Bulbul still needs a first successful Listen after the key is set
 
 ## Still needed for production
 
 - GitHub, Supabase, Google OAuth, Sarvam key, Cloudflare Pages, Render
-- Apply the Postgres migration
-- Switch `APP_MODE=production`
+- Apply the Postgres migrations, including family codes and private buckets
+- Switch `APP_MODE=production` after Google OAuth is configured
 - Live deploy, README video, hackathon posts
 
 ## UI note

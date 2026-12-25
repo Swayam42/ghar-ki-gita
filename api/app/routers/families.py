@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.auth import audit, current_user, hash_token, require_adult, require_member
 from app.db import get_db, new_id, utcnow
 from app.rate_limit import limit
+from app.security import hash_secret, new_code, seal, unseal
 from app.services.jobs import enqueue
 from app.services.sarvam import sarvam_ready
 from app.storage import signed_download_url
@@ -22,7 +23,8 @@ class FamilyCreate(BaseModel):
 
 
 class JoinBody(BaseModel):
-    token: str
+    token: str | None = None
+    code: str | None = None
     slug: str | None = None
 
 
@@ -41,12 +43,69 @@ def slugify(name: str) -> str:
     return slug or "family"
 
 
+FAMILY_PUBLIC = "id, name, slug, created_by, created_at"
+
+
 def family_or_404(family_id: str) -> dict:
     with get_db() as db:
         row = db.execute("select * from families where id = ?", (family_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Not found")
     return row
+
+
+def public_family(row: dict) -> dict:
+    return {key: row[key] for key in ("id", "name", "slug", "created_by", "created_at") if key in row}
+
+
+def assign_join_code(family_id: str) -> str:
+    with get_db() as db:
+        for _ in range(8):
+            code = new_code()
+            digest = hash_secret(code)
+            taken = db.execute(
+                "select 1 from families where join_code_hash = ?",
+                (digest,),
+            ).fetchone()
+            if taken:
+                continue
+            db.execute(
+                "update families set join_code_hash = ?, join_code_sealed = ? where id = ?",
+                (digest, seal(code), family_id),
+            )
+            return code
+    raise HTTPException(500, "Could not make a family code")
+
+
+def keeper_join_code(family: dict) -> str:
+    code = unseal(family.get("join_code_sealed"))
+    if code:
+        return code
+    return assign_join_code(family["id"])
+
+
+def request_membership(family: dict, user: dict) -> dict:
+    with get_db() as db:
+        existing = db.execute(
+            "select * from memberships where family_id = ? and user_id = ?",
+            (family["id"], user["id"]),
+        ).fetchone()
+        if existing and existing["status"] == "active":
+            return {"family_id": family["id"], "status": "active", "name": family["name"]}
+        if existing:
+            db.execute(
+                "update memberships set status = 'pending', role = 'member' where family_id = ? and user_id = ?",
+                (family["id"], user["id"]),
+            )
+        else:
+            db.execute(
+                """
+                insert into memberships (family_id, user_id, role, status, created_at)
+                values (?, ?, 'member', 'pending', ?)
+                """,
+                (family["id"], user["id"], utcnow()),
+            )
+    return {"family_id": family["id"], "status": "pending", "name": family["name"]}
 
 
 @router.post("/families")
@@ -71,8 +130,15 @@ def create_family(body: FamilyCreate, user=Depends(current_user)):
             """,
             (family_id, user["id"], utcnow()),
         )
+    join_code = assign_join_code(family_id)
     audit(family_id, user["id"], "family.create")
-    return {"id": family_id, "name": body.name.strip(), "slug": slug, "role": "keeper"}
+    return {
+        "id": family_id,
+        "name": body.name.strip(),
+        "slug": slug,
+        "role": "keeper",
+        "join_code": join_code,
+    }
 
 
 @router.get("/families")
@@ -80,7 +146,7 @@ def list_families(user=Depends(current_user)):
     with get_db() as db:
         return db.execute(
             """
-            select f.*, m.role, m.status
+            select f.id, f.name, f.slug, f.created_by, f.created_at, m.role, m.status
             from families f
             join memberships m on m.family_id = f.id
             where m.user_id = ? and m.status != 'removed'
@@ -112,7 +178,10 @@ def get_family(family_id: str, user=Depends(current_user)):
                 """,
                 (family_id,),
             ).fetchall()
-    return {**family, "role": member["role"], "members": members, "invites": invites}
+    payload = {**public_family(family), "role": member["role"], "members": members, "invites": invites}
+    if member["role"] == "keeper":
+        payload["join_code"] = keeper_join_code(family)
+    return payload
 
 
 @router.post("/families/{family_id}/invites")
@@ -179,10 +248,33 @@ def revoke_invite(family_id: str, invite_id: str, user=Depends(current_user)):
     return {"ok": True}
 
 
+@router.post("/families/{family_id}/join-code")
+def rotate_join_code(family_id: str, request: Request, user=Depends(current_user)):
+    limit(request, "join-code", 5)
+    require_member(family_id, user, ("keeper",))
+    code = assign_join_code(family_id)
+    audit(family_id, user["id"], "family.code.rotate")
+    return {"join_code": code}
+
+
 @router.post("/join")
 def join_family(body: JoinBody, request: Request, user=Depends(current_user)):
-    limit(request, "join", 20)
+    limit(request, "join", 8, 600)
     require_adult(user)
+    if body.code:
+        digest = hash_secret(body.code)
+        with get_db() as db:
+            family = db.execute(
+                "select * from families where join_code_hash = ?",
+                (digest,),
+            ).fetchone()
+        if not family:
+            raise HTTPException(404, "That family code did not match")
+        result = request_membership(family, user)
+        audit(family["id"], user["id"], "member.join.code")
+        return result
+    if not body.token:
+        raise HTTPException(400, "Enter a family code")
     token_hash = hash_token(body.token)
     with get_db() as db:
         invite = db.execute("select * from invites where token_hash = ?", (token_hash,)).fetchone()
@@ -194,32 +286,18 @@ def join_family(body: JoinBody, request: Request, user=Depends(current_user)):
             or invite["uses"] >= invite["max_uses"]
         ):
             raise HTTPException(404, "This invite is no longer valid")
-        existing = db.execute(
-            "select * from memberships where family_id = ? and user_id = ?",
-            (invite["family_id"], user["id"]),
-        ).fetchone()
         family = db.execute("select * from families where id = ?", (invite["family_id"],)).fetchone()
         if body.slug and family and body.slug != family["slug"]:
             raise HTTPException(404, "This invite is no longer valid")
-        if existing and existing["status"] == "active":
-            return {"family_id": family["id"], "status": "active", "name": family["name"]}
-        if existing:
-            db.execute(
-                "update memberships set status = 'pending', role = 'member' where family_id = ? and user_id = ?",
-                (invite["family_id"], user["id"]),
-            )
-        else:
-            db.execute(
-                """
-                insert into memberships (family_id, user_id, role, status, created_at)
-                values (?, ?, 'member', 'pending', ?)
-                """,
-                (invite["family_id"], user["id"], utcnow()),
-            )
-        db.execute("update invites set uses = uses + 1 where id = ?", (invite["id"],))
-        family = db.execute("select * from families where id = ?", (invite["family_id"],)).fetchone()
+        already = db.execute(
+            "select status from memberships where family_id = ? and user_id = ?",
+            (invite["family_id"], user["id"]),
+        ).fetchone()
+        if not already or already["status"] != "active":
+            db.execute("update invites set uses = uses + 1 where id = ?", (invite["id"],))
+    result = request_membership(family, user)
     audit(invite["family_id"], user["id"], "member.join")
-    return {"family_id": family["id"], "status": "pending", "name": family["name"]}
+    return result
 
 
 @router.post("/families/{family_id}/members/{user_id}")

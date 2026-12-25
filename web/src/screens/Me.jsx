@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PageSkeleton } from "../components/Skeleton";
 import { api, setToken } from "../lib/api";
+import { signOutCloud } from "../lib/cloud";
 import { getTextScale, getTheme, setTextScale, setTheme } from "../lib/prefs";
 
 const PRESETS = ["lotus", "diya", "peacock", "river", "mountain"];
@@ -119,7 +120,7 @@ export default function Me({ onSignOut }) {
         {exportNote ? <p className="fine">{exportNote}</p> : null}
       </div>
 
-      <button className="btn ghost wide" onClick={() => { setToken(null); onSignOut(); }}>Leave this demo</button>
+      <button className="btn ghost wide" onClick={async () => { await signOutCloud(); setToken(null); onSignOut(); }}>Sign out</button>
       <p className="fine">Bhagavad Gita verse data from <a href="https://readgita.com">readgita.com</a>.</p>
     </section>
   );

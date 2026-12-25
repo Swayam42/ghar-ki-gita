@@ -123,6 +123,7 @@ create table if not exists profiles (
   daily_target integer not null default 3,
   timezone text not null default 'Asia/Kolkata',
   adult_confirmed_at text,
+  login_code_hash text,
   created_at text not null
 );
 create table if not exists families (
@@ -130,6 +131,8 @@ create table if not exists families (
   name text not null,
   slug text not null unique,
   created_by text not null,
+  join_code_hash text,
+  join_code_sealed text,
   created_at text not null
 );
 create table if not exists memberships (
@@ -265,6 +268,41 @@ def _ensure_sqlite_columns(db: Connection) -> None:
     job_cols = _sqlite_columns(db, "jobs")
     if "run_after" not in job_cols:
         db.execute("alter table jobs add column run_after text")
+    profile_cols = _sqlite_columns(db, "profiles")
+    if "login_code_hash" not in profile_cols:
+        db.execute("alter table profiles add column login_code_hash text")
+    family_cols = _sqlite_columns(db, "families")
+    if "join_code_hash" not in family_cols:
+        db.execute("alter table families add column join_code_hash text")
+    if "join_code_sealed" not in family_cols:
+        db.execute("alter table families add column join_code_sealed text")
+    db.execute(
+        "create unique index if not exists families_join_code_hash_idx on families (join_code_hash)"
+    )
+
+
+def backfill_join_codes() -> None:
+    from app.security import hash_secret, new_code, seal
+
+    with get_db() as db:
+        rows = db.execute(
+            "select id from families where join_code_hash is null or join_code_sealed is null"
+        ).fetchall()
+        for row in rows:
+            for _ in range(8):
+                code = new_code()
+                digest = hash_secret(code)
+                taken = db.execute(
+                    "select 1 from families where join_code_hash = ?",
+                    (digest,),
+                ).fetchone()
+                if taken:
+                    continue
+                db.execute(
+                    "update families set join_code_hash = ?, join_code_sealed = ? where id = ?",
+                    (digest, seal(code), row["id"]),
+                )
+                break
 
 
 def init_db() -> None:
@@ -273,7 +311,22 @@ def init_db() -> None:
         with get_db() as db:
             db.executescript(SQLITE_SCHEMA)
             _ensure_sqlite_columns(db)
+        backfill_join_codes()
         return
-    migration = settings.verses_path.parents[1] / "supabase" / "migrations" / "001_init.sql"
-    # Production schema is applied in Supabase. The API assumes tables already exist.
-    _ = migration
+    missing = [
+        name
+        for name, value in (
+            ("DATABASE_URL", settings.database_url),
+            ("SUPABASE_URL", settings.supabase_url),
+            ("SUPABASE_ANON_KEY", settings.supabase_anon_key),
+            ("SUPABASE_SERVICE_ROLE_KEY", settings.supabase_service_role_key),
+        )
+        if not value
+    ]
+    if missing:
+        raise RuntimeError("Production is missing " + ", ".join(missing))
+    try:
+        backfill_join_codes()
+    except Exception:
+        # Schema is applied in Supabase. Missing columns fail later on family routes.
+        pass

@@ -749,6 +749,13 @@ img { max-width: 100%; display: block; }
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
 }
 .auth-card .lede { max-width: none; }
+.family-code {
+  margin: 0;
+  font-family: "DotGothic16", sans-serif;
+  font-size: 2rem;
+  letter-spacing: 0.16em;
+  text-align: center;
+}
 .auth-drawing img {
   max-height: 280px;
   object-fit: contain;

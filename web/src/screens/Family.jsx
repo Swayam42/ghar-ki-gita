@@ -11,12 +11,15 @@ export default function Family() {
   const [family, setFamily] = useState(null);
   const [memories, setMemories] = useState([]);
   const [name, setName] = useState("Sharma Parivar");
+  const [joinCode, setJoinCode] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
+  const [copied, setCopied] = useState("");
   const [activeQuestion, setActiveQuestion] = useState(null);
   const [blob, setBlob] = useState(null);
   const [consent, setConsent] = useState(false);
   const [me, setMe] = useState(null);
   const [error, setError] = useState("");
+  const [joinError, setJoinError] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function refresh() {
@@ -45,6 +48,29 @@ export default function Family() {
     event.preventDefault();
     await api("/families", { method: "POST", body: { name } });
     await refresh();
+  }
+
+  async function askToJoin(event) {
+    event.preventDefault();
+    setJoinError("");
+    try {
+      await api("/join", { method: "POST", body: { code: joinCode.trim() } });
+      await refresh();
+    } catch (err) {
+      setJoinError(err.message);
+    }
+  }
+
+  async function copyCode() {
+    if (!family?.join_code) return;
+    await navigator.clipboard.writeText(family.join_code).catch(() => {});
+    setCopied("Family code copied. Share it only with people you want in this house.");
+  }
+
+  async function rotateCode() {
+    const data = await api(`/families/${family.id}/join-code`, { method: "POST" });
+    setFamily({ ...family, join_code: data.join_code });
+    setCopied("New family code is ready. The old code no longer works.");
   }
 
   async function makeInvite() {
@@ -87,14 +113,31 @@ export default function Family() {
     return (
       <section className="stack">
         <p className="kicker">Private house</p>
-        <h1 className="display display-lg">Start a family</h1>
-        <p className="lede">Create a room for the people whose voices you want to keep.</p>
+        <h1 className="display display-lg">Start or join a family</h1>
+        <p className="lede">Create a room, or enter the short code the keeper shared with you.</p>
         <form className="card stack" onSubmit={createFamily}>
+          <p className="kicker">Create</p>
           <label className="field">
             <span>Family name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <button className="btn saffron wide" type="submit">Create family</button>
+        </form>
+        <form className="card stack" onSubmit={askToJoin}>
+          <p className="kicker">Join</p>
+          <label className="field">
+            <span>Family code</span>
+            <input
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              placeholder="ABCD-EFGH"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck="false"
+            />
+          </label>
+          {joinError ? <p className="fine">{joinError}</p> : null}
+          <button className="btn wide" type="submit">Ask to join</button>
         </form>
       </section>
     );
@@ -123,8 +166,13 @@ export default function Family() {
 
       {family?.role === "keeper" ? (
         <div className="card stack">
-          <p className="kicker">People</p>
-          <button className="btn wide" onClick={makeInvite}>Copy invite link</button>
+          <p className="kicker">Family code</p>
+          <p className="family-code">{family.join_code}</p>
+          <p className="fine">Share this code with family. They can ask to join. You approve each person before they hear anything.</p>
+          <button className="btn wide" type="button" onClick={copyCode}>Copy family code</button>
+          <button className="btn ghost wide" type="button" onClick={rotateCode}>Make a new code</button>
+          {copied ? <p className="notice">{copied}</p> : null}
+          <button className="btn ghost wide" type="button" onClick={makeInvite}>Copy invite link</button>
           {inviteUrl ? <p className="notice">Invite copied. The name in the link is decoration. The secret is after #.</p> : null}
           {family.members?.map((member) => (
             <div className="row" key={member.user_id} style={{ justifyContent: "space-between" }}>

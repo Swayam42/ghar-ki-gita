@@ -16,7 +16,10 @@ export default function Welcome({ onReady }) {
     setBusy(true);
     setError("");
     try {
-      const data = await api("/auth/demo", { method: "POST", body: { display_name: name || "Family member" } });
+      const data = await api("/auth/signup", {
+        method: "POST",
+        body: { display_name: name || "Family member", adult_confirmed: true },
+      });
       setToken(data.token);
       onReady();
     } catch (err) {

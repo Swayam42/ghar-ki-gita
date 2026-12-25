@@ -12,6 +12,7 @@ create table if not exists profiles (
   daily_target int not null default 3 check (daily_target between 1 and 50),
   timezone text not null default 'Asia/Kolkata',
   adult_confirmed_at timestamptz,
+  login_code_hash text,
   created_at timestamptz not null default now()
 );
 
@@ -20,6 +21,8 @@ create table if not exists families (
   name text not null,
   slug text not null unique,
   created_by uuid not null references profiles(id),
+  join_code_hash text,
+  join_code_sealed text,
   created_at timestamptz not null default now()
 );
 

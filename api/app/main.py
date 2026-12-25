@@ -66,4 +66,6 @@ def health():
         "cached_verse_clips": cached_clips,
         "sarvam": bool(settings.sarvam_api_key),
         "mode": settings.app_mode,
+        "auth": "google" if (not settings.is_local and settings.supabase_url) else "local",
+        "storage": "supabase" if (not settings.is_local and settings.supabase_url) else "local",
     }

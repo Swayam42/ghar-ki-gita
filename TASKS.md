@@ -8,6 +8,9 @@ Status: local complete, cloud pending
 
 - [x] Repo skeleton, `.gitignore`, `.env.example`
 - [x] FastAPI `/health`, demo `/me`, verse import
+- [x] Separate local sign-up and log-in, with a return code
+- [x] Family join code, pending approval, keeper rotate
+- [x] Supabase JWT verify, private bucket setup script, and production fail-closed config
 - [x] 700 verses in the local database
 - [ ] GitHub repository
 - [ ] Supabase project, Google OAuth, Sarvam key
@@ -29,6 +32,7 @@ Status: local complete
 Status: local complete
 
 - [x] Create family, invite, pending approval, keeper tools
+- [x] Short family code for join, hashed and sealed, keeper-only
 - [x] Outsider family routes return 404
 
 ## M4 Keep the voice (28 Dec)

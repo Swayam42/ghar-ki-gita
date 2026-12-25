@@ -1,14 +1,31 @@
 from datetime import date, timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.auth import create_demo_user, current_user, ensure_profile
+from app.auth import (
+    create_local_account,
+    current_user,
+    ensure_profile,
+    login_local_account,
+    public_profile,
+)
 from app.config import get_settings
 from app.db import get_db, utcnow
-from fastapi import Depends
+from app.rate_limit import limit
 
 router = APIRouter()
+
+
+class SignupBody(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+    language: str = "en"
+    adult_confirmed: bool = False
+
+
+class LoginBody(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+    login_code: str | None = Field(default=None, max_length=16)
 
 
 class DemoLogin(BaseModel):
@@ -24,10 +41,50 @@ class ProfilePatch(BaseModel):
     timezone: str | None = None
 
 
+def _google_ready() -> bool:
+    settings = get_settings()
+    return bool(settings.supabase_url and settings.supabase_anon_key and not settings.is_local)
+
+
+@router.get("/auth/config")
+def auth_config():
+    settings = get_settings()
+    google = _google_ready()
+    return {
+        "mode": "local" if settings.is_local else "production",
+        "google": google,
+        "supabase_url": settings.supabase_url if google else None,
+        "supabase_anon_key": settings.supabase_anon_key if google else None,
+    }
+
+
+@router.post("/auth/signup")
+def signup(body: SignupBody, request: Request):
+    if not get_settings().is_local:
+        raise HTTPException(404, "Not found")
+    limit(request, "signup", 10)
+    if not body.adult_confirmed:
+        raise HTTPException(400, "Confirm you are 18 or older")
+    name = body.display_name.strip()
+    if not name:
+        raise HTTPException(400, "Enter your name")
+    return create_local_account(name, body.language)
+
+
+@router.post("/auth/login")
+def login(body: LoginBody, request: Request):
+    if not get_settings().is_local:
+        raise HTTPException(404, "Not found")
+    limit(request, "login", 10)
+    return login_local_account(body.display_name, body.login_code)
+
+
 @router.post("/auth/demo")
 def demo_login(body: DemoLogin):
     if not get_settings().is_local:
         raise HTTPException(404, "Not found")
+    from app.auth import create_demo_user
+
     return create_demo_user(body.display_name.strip())
 
 
@@ -36,7 +93,8 @@ def get_me(user=Depends(current_user)):
     with get_db() as db:
         memberships = db.execute(
             """
-            select m.*, f.name as family_name, f.slug
+            select m.family_id, m.user_id, m.role, m.status, m.created_at,
+                   f.name as family_name, f.slug
             from memberships m
             join families f on f.id = m.family_id
             where m.user_id = ? and m.status != 'removed'
@@ -44,8 +102,8 @@ def get_me(user=Depends(current_user)):
             (user["id"],),
         ).fetchall()
         today = db.execute(
-            "select count(*) as n from reads where user_id = ? and read_on = date('now')",
-            (user["id"],),
+            "select count(*) as n from reads where user_id = ? and read_on = ?",
+            (user["id"], date.today().isoformat()),
         ).fetchone()
         total = db.execute(
             "select count(distinct verse_id) as n from reads where user_id = ?",
@@ -66,7 +124,7 @@ def get_me(user=Depends(current_user)):
         streak += 1
         cursor -= timedelta(days=1)
     return {
-        "profile": {k: user[k] for k in user if k != "token_payload"},
+        "profile": public_profile(user),
         "memberships": memberships,
         "reads_today": today["n"] if today else 0,
         "verses_read": total["n"] if total else 0,

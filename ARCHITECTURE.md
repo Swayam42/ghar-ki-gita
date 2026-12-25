@@ -286,7 +286,7 @@ Import [anki38/gita-verses-dataset](https://github.com/anki38/gita-verses-datase
 
 ### Sign-in
 
-Google through Supabase Auth. FastAPI verifies the JWT on every private route. First login creates a profile. The user must confirm 18+ before creating or joining a family.
+Google through Supabase Auth. FastAPI verifies the JWT on every private route. First login creates a profile. The user must confirm 18+ before creating or joining a family. Local mode uses a separate sign-up and log-in. Sign-up issues a return code. Log-in restores that account and never creates a new one.
 
 ### Roles
 
@@ -305,6 +305,7 @@ Google through Supabase Auth. FastAPI verifies the JWT on every private route. F
 - Family routes use a membership dependency and return 404 for outsiders.
 - Invite tokens: 32-byte random, stored as SHA-256, 7-day expiry, revocable.
 - Member invite URL: `/join/{slug}#{token}`. The slug is decoration. The token is the secret.
+- Family join code: 8 characters, hashed for lookup, sealed for the keeper, rotatable. Join stays pending until the keeper approves.
 - Save the hash token in `sessionStorage` before the Google redirect.
 - Elder session: FastAPI validates the invite, then issues a short-lived elder token scoped to that question.
 - Keeper re-authenticates before export.
@@ -321,6 +322,7 @@ Google through Supabase Auth. FastAPI verifies the JWT on every private route. F
 | POST, GET | `/families`, `/families/{id}/memories` |
 | POST, DELETE | `/families/{id}/invites` |
 | POST | `/join` |
+| POST | `/families/{id}/join-code` |
 | POST, DELETE | `/families/{id}/members/{user}` |
 | POST | `/families/{id}/questions` |
 | POST | `/families/{id}/answers`, `/families/{id}/answers/{id}/confirm` |
@@ -414,7 +416,7 @@ REST returns base64 audio. Decode and store MP3. Max 2,500 characters per reques
 - Google sign-in, 18+ gate, profile name and preset avatar
 - 18 chapters, 700 verses, meaning, Listen
 - Today: read, Done, progress
-- Create family, invite link, keeper approval
+- Create family, family join code, keeper approval
 - Ask about a verse, elder link, consent, record, save original, play
 - Member record path
 - Keeper approval of elder answers
