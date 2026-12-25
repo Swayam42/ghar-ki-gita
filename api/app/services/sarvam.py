@@ -14,6 +14,11 @@ from app.config import get_settings
 TTS_MODEL = "bulbul:v4-flash"
 STT_MODEL = "saaras:v4"
 TRANSLATE_MODEL = "sarvam-translate:v1"
+# Calm devotional persona. Docs: pace 0.8–0.9 is the wellness range.
+VERSE_SPEAKER = "ishita_hi_devotional"
+VERSE_PACE = 0.85
+VERSE_PITCH = -0.05
+VERSE_TEMPERATURE = 0.25
 TTS_MAX_CHARS = 2500
 TRANSLATE_MAX_CHARS = 2000
 BATCH_POLL_SECONDS = 5
@@ -231,7 +236,28 @@ def call_with_backoff(fn: Callable[[], Any], bucket: MinuteBucket, attempts: int
     raise last_error or SarvamError("Sarvam request failed", retryable=True)
 
 
-def synthesize(text: str, language_code: str = "en-IN") -> bytes:
+def recite_text(sanskrit: str) -> str:
+    """Devanagari lines with a pause between them. Bulbul has no SSML."""
+    lines = []
+    for raw in (sanskrit or "").replace("।", "\n").splitlines():
+        line = raw.strip(" ।.\t")
+        if line:
+            lines.append(line)
+    if not lines:
+        return ""
+    return "। ".join(lines) + "।"
+
+
+def synthesize(
+    text: str,
+    language_code: str = "en-IN",
+    *,
+    speaker: str | None = None,
+    pace: float = 1.0,
+    pitch: float = 0.0,
+    temperature: float = 0.6,
+    preprocess: bool = True,
+) -> bytes:
     if not sarvam_ready():
         raise SarvamError("SARVAM_API_KEY is not set", retryable=False)
     language = tts_language(language_code)
@@ -239,6 +265,7 @@ def synthesize(text: str, language_code: str = "en-IN") -> bytes:
     if not chunks:
         raise SarvamError("Nothing to speak", retryable=False)
 
+    voice = speaker or speaker_for(language)
     client = _client_or_raise()
     audio_parts: list[bytes] = []
     for chunk in chunks:
@@ -247,9 +274,13 @@ def synthesize(text: str, language_code: str = "en-IN") -> bytes:
                 text=piece,
                 language_code=language,
                 model=TTS_MODEL,
-                speaker=speaker_for(language),
+                speaker=voice,
+                pace=pace,
+                pitch=pitch,
+                temperature=temperature,
                 output_audio_codec="mp3",
-                enable_preprocessing=True,
+                speech_sample_rate=24000,
+                enable_preprocessing=preprocess,
                 enable_cached_responses=True,
             ),
             _tts_bucket,
@@ -261,6 +292,19 @@ def synthesize(text: str, language_code: str = "en-IN") -> bytes:
     from app.audio_probe import concat_mp3
 
     return concat_mp3(audio_parts)
+
+
+def synthesize_verse(sanskrit: str) -> bytes:
+    """One Bulbul call for the Sanskrit verse. Meaning stays on the page."""
+    return synthesize(
+        recite_text(sanskrit),
+        "hi-IN",
+        speaker=VERSE_SPEAKER,
+        pace=VERSE_PACE,
+        pitch=VERSE_PITCH,
+        temperature=VERSE_TEMPERATURE,
+        preprocess=False,
+    )
 
 
 def translate(text: str, source: str, target: str) -> str:

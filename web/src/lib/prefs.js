@@ -19,7 +19,10 @@ export function applyPrefs() {
     (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", dark ? "#0F0F0F" : "#F6F5F2");
+  if (meta) {
+    const landing = document.documentElement.classList.contains("landing-mode");
+    meta.setAttribute("content", landing ? "#070707" : dark ? "#0F0F0F" : "#F6F5F2");
+  }
 }
 
 export function setTextScale(value) {

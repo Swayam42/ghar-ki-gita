@@ -29,13 +29,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "/index.html",
-        runtimeCaching: [
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith("/verses") || url.pathname.startsWith("/chapters"),
-            handler: "StaleWhileRevalidate",
-            options: { cacheName: "gita-text" },
-          },
-        ],
+        runtimeCaching: [],
       },
     }),
   ],

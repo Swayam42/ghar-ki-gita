@@ -19,6 +19,8 @@ Status: local complete, cloud pending
 Status: local complete
 
 - [x] Today, chapters, verse, Done, progress, Listen fallback
+- [x] Play/pause timeline on each verse. One cached Bulbul clip is reused on later listens
+- [x] Previous/next verse, Done toast from the top, tabbed verse page
 - [x] PWA shell
 - [x] Editorial theme, 16 px text, 48 px targets
 

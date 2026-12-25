@@ -7,7 +7,8 @@ from app.auth import current_user, optional_user
 from app.config import get_settings
 from app.db import get_db
 from app.services.jobs import enqueue
-from app.storage import signed_download_url
+from app.services.verse_audio import find_cached, recite_ref, remember
+from app.storage import exists, signed_download_url
 
 router = APIRouter()
 
@@ -19,7 +20,10 @@ class ReadBody(BaseModel):
 def serialize_verse(row: dict, lang: str = "en") -> dict:
     meaning = row["meaning_hi"] if lang == "hi" and row.get("meaning_hi") else row["meaning_en"]
     example = row.get("example_hi") if lang == "hi" else row.get("example_en")
-    audio_path = row.get("audio_hi") if lang == "hi" else row.get("audio_en")
+    preferred = row.get("audio_hi") if lang == "hi" else row.get("audio_en")
+    audio_path = preferred or row.get("audio_en") or row.get("audio_hi")
+    if audio_path and not exists("verse-audio", audio_path):
+        audio_path = None
     audio_url = signed_download_url("verse-audio", audio_path) if audio_path else None
     return {
         "id": row["id"],
@@ -38,23 +42,43 @@ def serialize_verse(row: dict, lang: str = "en") -> dict:
     }
 
 
-def verse_audio_ref(verse_id: int, lang: str) -> str:
-    return f"{verse_id}:{lang if lang == 'hi' else 'en'}"
-
-
-def verse_audio_pending(verse_id: int, lang: str) -> bool:
+def verse_audio_pending(verse_id: int) -> bool:
     with get_db() as db:
         job = db.execute(
             "select status from jobs where kind = ? and ref_id = ?",
-            ("generate_verse_audio", verse_audio_ref(verse_id, lang)),
+            ("generate_verse_audio", recite_ref(verse_id)),
         ).fetchone()
     return bool(job and job["status"] in ("queued", "running"))
 
 
-def queue_verse_audio(verse_id: int, lang: str, audio_path: str | None) -> bool:
-    if audio_path or not get_settings().sarvam_api_key:
+def queue_verse_audio(verse_id: int) -> bool:
+    """Enqueue at most one Bulbul job. A stored file is never spoken again."""
+    if not get_settings().sarvam_api_key:
         return False
-    enqueue("generate_verse_audio", verse_audio_ref(verse_id, lang))
+    cached = find_cached(verse_id)
+    if cached:
+        remember(verse_id, cached)
+        return False
+    ref = recite_ref(verse_id)
+    with get_db() as db:
+        job = db.execute(
+            "select id, status from jobs where kind = ? and ref_id = ?",
+            ("generate_verse_audio", ref),
+        ).fetchone()
+        if job and job["status"] == "done":
+            db.execute(
+                """
+                update jobs
+                set status = 'queued', attempts = 0, error = null,
+                    locked_at = null, run_after = null
+                where id = ?
+                """,
+                (job["id"],),
+            )
+            return True
+        if job and job["status"] in ("queued", "running"):
+            return True
+    enqueue("generate_verse_audio", ref)
     return True
 
 
@@ -141,7 +165,7 @@ def today_verse(user=Depends(current_user)):
             (user["id"],),
         ).fetchone()["n"]
     verse = serialize_verse(row, lang)
-    verse["audio_pending"] = verse_audio_pending(row["id"], lang)
+    verse["audio_pending"] = verse_audio_pending(row["id"])
     verse["reads_today"] = reads_today
     verse["daily_target"] = user["daily_target"]
     verse["verses_read"] = total_read
@@ -162,14 +186,39 @@ def get_verse(verse_id: int, user=Depends(optional_user)):
     if not row:
         raise HTTPException(404, "Not found")
     data = serialize_verse(row, lang)
-    data["audio_pending"] = verse_audio_pending(row["id"], lang)
-    if user:
-        with get_db() as db:
+    data["audio_pending"] = verse_audio_pending(row["id"])
+    with get_db() as db:
+        prev_row = db.execute(
+            """
+            select id from verses
+            where chapter < ? or (chapter = ? and verse < ?)
+            order by chapter desc, verse desc
+            limit 1
+            """,
+            (row["chapter"], row["chapter"], row["verse"]),
+        ).fetchone()
+        next_row = db.execute(
+            """
+            select id from verses
+            where chapter > ? or (chapter = ? and verse > ?)
+            order by chapter, verse
+            limit 1
+            """,
+            (row["chapter"], row["chapter"], row["verse"]),
+        ).fetchone()
+        chapter_count = db.execute(
+            "select count(*) as n from verses where chapter = ?",
+            (row["chapter"],),
+        ).fetchone()["n"]
+        if user:
             read = db.execute(
                 "select 1 from reads where user_id = ? and verse_id = ?",
                 (user["id"], row["id"]),
             ).fetchone()
-        data["read"] = bool(read)
+            data["read"] = bool(read)
+    data["prev_id"] = prev_row["id"] if prev_row else None
+    data["next_id"] = next_row["id"] if next_row else None
+    data["chapter_count"] = chapter_count
     return data
 
 
@@ -180,10 +229,16 @@ def listen_verse(verse_id: int, user=Depends(current_user)):
         row = db.execute(VERSE_SELECT + " where v.id = ?", (verse_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Not found")
+    cached = find_cached(row["id"])
+    if cached:
+        remember(row["id"], cached)
+        with get_db() as db:
+            row = db.execute(VERSE_SELECT + " where v.id = ?", (row["id"],)).fetchone()
     data = serialize_verse(row, lang)
-    audio_path = row.get("audio_hi") if lang == "hi" else row.get("audio_en")
-    queued = queue_verse_audio(row["id"], lang, audio_path)
-    data["audio_pending"] = queued or verse_audio_pending(row["id"], lang)
+    if data.get("audio_url"):
+        data["audio_pending"] = False
+        return data
+    data["audio_pending"] = queue_verse_audio(row["id"])
     return data
 
 

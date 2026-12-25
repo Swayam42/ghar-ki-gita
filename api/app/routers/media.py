@@ -27,8 +27,45 @@ async def upload_local(
     return {"ok": True, "bytes": len(data)}
 
 
+def _media_type(key: str) -> str:
+    if key.endswith(".mp3"):
+        return "audio/mpeg"
+    if key.endswith(".m4a"):
+        return "audio/mp4"
+    if key.endswith(".webm"):
+        return "audio/webm"
+    if key.endswith(".ogg"):
+        return "audio/ogg"
+    if key.endswith(".wav"):
+        return "audio/wav"
+    if key.endswith(".zip"):
+        return "application/zip"
+    return "application/octet-stream"
+
+
+def _range_bounds(header: str | None, size: int) -> tuple[int, int] | None:
+    if not header or not header.startswith("bytes=") or size <= 0:
+        return None
+    start_text, _, end_text = header[6:].partition("-")
+    try:
+        if start_text:
+            start = int(start_text)
+            end = int(end_text) if end_text else size - 1
+        elif end_text:
+            start = max(size - int(end_text), 0)
+            end = size - 1
+        else:
+            return None
+    except ValueError:
+        return None
+    if start < 0 or start >= size or end < start:
+        return None
+    return start, min(end, size - 1)
+
+
 @router.get("/media/download")
 def download_local(
+    request: Request,
     bucket: str = Query(...),
     key: str = Query(...),
     exp: int = Query(...),
@@ -42,15 +79,12 @@ def download_local(
     if not path.exists():
         raise HTTPException(404, "Not found")
     data = get_bytes(bucket, key)
-    media = "audio/mpeg" if key.endswith(".mp3") else "application/octet-stream"
-    if key.endswith(".m4a"):
-        media = "audio/mp4"
-    if key.endswith(".webm"):
-        media = "audio/webm"
-    if key.endswith(".ogg"):
-        media = "audio/ogg"
-    if key.endswith(".wav"):
-        media = "audio/wav"
-    if key.endswith(".zip"):
-        media = "application/zip"
-    return Response(content=data, media_type=media)
+    media = _media_type(key)
+    headers = {"Accept-Ranges": "bytes"}
+    bounds = _range_bounds(request.headers.get("range"), len(data))
+    if bounds:
+        start, end = bounds
+        chunk = data[start : end + 1]
+        headers["Content-Range"] = f"bytes {start}-{end}/{len(data)}"
+        return Response(content=chunk, status_code=206, media_type=media, headers=headers)
+    return Response(content=data, media_type=media, headers=headers)

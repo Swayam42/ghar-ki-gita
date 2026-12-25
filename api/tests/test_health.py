@@ -39,3 +39,18 @@ def test_health_and_demo_flow():
             json={"verse_id": verse_id, "body": "How have you lived this?"},
         )
         assert question.status_code == 200
+
+
+def test_verse_has_previous_and_next_ids():
+    with TestClient(app) as client:
+        first = client.get("/verses/1").json()
+        last = client.get("/verses/700").json()
+        chapter_end = client.get("/verses/47").json()
+        assert first["prev_id"] is None
+        assert first["next_id"] == 2
+        assert first["chapter_count"] == 47
+        assert chapter_end["chapter"] == 1
+        assert chapter_end["verse"] == 47
+        assert chapter_end["next_id"] == 48
+        assert last["next_id"] is None
+        assert last["prev_id"] == 699

@@ -10,6 +10,14 @@ sys.path.insert(0, str(ROOT / "api"))
 from app.config import get_settings
 from app.db import get_db, init_db
 
+LIFE_EXAMPLES_PATH = ROOT / "data" / "verses" / "life_examples.json"
+
+
+def load_life_examples() -> dict:
+    if not LIFE_EXAMPLES_PATH.exists():
+        return {}
+    return json.loads(LIFE_EXAMPLES_PATH.read_text(encoding="utf-8"))
+
 
 def join_lines(value) -> str:
     if isinstance(value, list):
@@ -22,6 +30,8 @@ def import_all() -> int:
     init_db()
     verses = json.loads(settings.verses_path.read_text(encoding="utf-8"))
     chapters = json.loads(settings.chapters_path.read_text(encoding="utf-8"))
+
+    life_examples = load_life_examples()
 
     with get_db() as db:
         for chapter in chapters:
@@ -70,13 +80,15 @@ def import_all() -> int:
                 (item["chapter"], item["verse"]),
             ).fetchone()
             verse_id = row["id"]
+            key = f"{item['chapter']}.{item['verse']}"
+            lived = life_examples.get(key) or {}
             db.execute(
                 """
                 insert into verse_content (verse_id, lang, example, reviewed)
                 values (?, 'en', ?, 0)
                 on conflict(verse_id, lang) do update set example = excluded.example
                 """,
-                (verse_id, item.get("summary_english")),
+                (verse_id, lived.get("en") or item.get("summary_english")),
             )
             db.execute(
                 """
@@ -84,7 +96,7 @@ def import_all() -> int:
                 values (?, 'hi', ?, 0)
                 on conflict(verse_id, lang) do update set example = excluded.example
                 """,
-                (verse_id, item.get("summary_hindi")),
+                (verse_id, lived.get("hi") or item.get("summary_hindi")),
             )
             count += 1
     return count

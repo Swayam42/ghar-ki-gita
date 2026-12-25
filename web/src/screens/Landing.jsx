@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Reveal from "../components/Reveal";
 import { api } from "../lib/api";
+import { applyPrefs } from "../lib/prefs";
 
 const FEATURES = [
   ["Today", "One verse each morning, with Sanskrit, meaning, and an everyday example."],
@@ -19,7 +20,14 @@ export default function Landing() {
   const joining = Boolean(sessionStorage.getItem("gkg_invite"));
 
   useEffect(() => {
+    document.documentElement.classList.add("landing-mode");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", "#070707");
     api("/verses/1").then(setSample).catch(() => setSample(null));
+    return () => {
+      document.documentElement.classList.remove("landing-mode");
+      applyPrefs();
+    };
   }, []);
 
   return (

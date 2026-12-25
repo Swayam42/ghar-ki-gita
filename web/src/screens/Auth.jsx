@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, setToken } from "../lib/api";
+import { applyPrefs } from "../lib/prefs";
 
 export default function Auth({ mode, onReady }) {
   const signup = mode === "signup";
@@ -10,6 +11,16 @@ export default function Auth({ mode, onReady }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const joining = Boolean(sessionStorage.getItem("gkg_invite"));
+
+  useEffect(() => {
+    document.documentElement.classList.add("landing-mode");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", "#070707");
+    return () => {
+      document.documentElement.classList.remove("landing-mode");
+      applyPrefs();
+    };
+  }, []);
 
   async function submit(event) {
     event.preventDefault();

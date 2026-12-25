@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "api"))
 from app.config import get_settings
 from app.db import get_db, init_db
 from app.services.jobs import enqueue
+from app.services.verse_audio import find_cached, recite_ref
 from worker.jobs import generate_verse_audio
 
 
@@ -33,18 +34,15 @@ def main() -> None:
         ).fetchone()
         if not row:
             raise SystemExit("Verse not found")
-        content = db.execute(
-            "select audio_path from verse_content where verse_id = ? and lang = ?",
-            (row["id"], args.lang),
-        ).fetchone()
-    if content and content.get("audio_path"):
-        print(f"Already cached: {content['audio_path']}")
+    cached = find_cached(row["id"])
+    if cached:
+        print(f"Already cached: {cached}")
         return
 
-    ref = f"{row['id']}:{args.lang}"
+    ref = recite_ref(row["id"])
     enqueue("generate_verse_audio", ref)
     generate_verse_audio(ref)
-    print(f"Cached verse {args.chapter}.{args.verse} ({args.lang})")
+    print(f"Cached verse {args.chapter}.{args.verse}")
 
 
 if __name__ == "__main__":

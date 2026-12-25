@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
+import { applyPrefs } from "../lib/prefs";
 
 export default function Join({ onNeedAuth }) {
   const { slug } = useParams();
   const navigate = useNavigate();
   const [status, setStatus] = useState("Saving your invite…");
+
+  useEffect(() => {
+    document.documentElement.classList.add("landing-mode");
+    return () => {
+      document.documentElement.classList.remove("landing-mode");
+      applyPrefs();
+    };
+  }, []);
 
   useEffect(() => {
     const hash = window.location.hash.replace("#", "");

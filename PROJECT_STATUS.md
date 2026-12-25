@@ -1,6 +1,6 @@
 # PROJECT_STATUS.md
 
-Last updated: 25 December 2026
+Last updated: 26 December 2026
 
 ## Snapshot
 
@@ -35,10 +35,11 @@ Last updated: 25 December 2026
 - Outsider family access returns 404
 - Landing, Today, Family, Me, chapters, and verse screens checked in the browser
 - PWA manifest and service worker load in local dev
-- Opening a verse no longer queues Bulbul. Listen asks for one cached clip
+- Opening a verse no longer queues Bulbul. Listen asks for one cached Sanskrit clip and later plays reuse that file
+- Each verse has a play/pause timeline. The recitation uses Bulbul v4 Flash once, then the stored MP3
 - Family answers use Saaras Batch only. Repeat confirm does not start a second job
-- Backend tests: 9 passed, including privacy and Sarvam credit guards
-- `/health` reports 700 verses and `sarvam: false` until a key is set
+- Backend tests: 14 passed, including privacy, cache reuse, verse neighbors, and Sarvam credit guards
+- `/health` reports 700 verses. Live Bulbul still needs a first successful Listen after the key is set
 
 ## Still needed for production
 
@@ -49,7 +50,7 @@ Last updated: 25 December 2026
 
 ## UI note
 
-The PWA uses an off-white field, Source Sans 3, and Tiro Devanagari Sanskrit. Glass surfaces sit on the nav, verse sheet, and dock. The landing page shows hand-drawn Krishna and family art, the product features, and separate Log in and Sign up pages. Dark and text size stay in Me.
+The signed-in house uses the same dark field as the landing page. The dots are faint, drift slowly, and brighten around the pointer. Type is Space Grotesk, DotGothic16 kickers, and Tiro Devanagari Sanskrit. Home is an interactive family board: streak, continue verse, people, read-ask-keep steps, listen, Done, a real-life reading of the verse, and action tiles for ask, memories, invite, verses, and Me. Each verse keeps the Sanskrit, a play/pause timeline, and tabs for meaning, real life, and ask. Previous and next move through the 700 verses, and Done drops a confirmation from the top. The landing, login, and signup pages keep the transparent white pencil drawings of Krishna and the family. Text size stays in Me.
 
 ## Milestone board
 

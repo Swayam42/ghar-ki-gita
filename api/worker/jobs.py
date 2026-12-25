@@ -6,7 +6,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from app.audio_probe import concat_mp3, make_playback_copy
+from app.audio_probe import make_playback_copy
 from app.config import get_settings
 from app.db import get_db, utcnow
 from app.services.sarvam import (
@@ -14,9 +14,11 @@ from app.services.sarvam import (
     languages_differ,
     sarvam_ready,
     synthesize,
+    synthesize_verse,
     transcribe_batch,
     translate,
 )
+from app.services.verse_audio import find_cached, recite_key, remember
 from app.storage import exists, get_bytes, local_path, put_bytes
 
 
@@ -155,45 +157,26 @@ def generate_question_audio(question_id: str) -> None:
 
 
 def generate_verse_audio(ref_id: str) -> None:
+    """Speak the Sanskrit once. A second listen reuses the stored file."""
     if not sarvam_ready():
         return
-    if ":" in str(ref_id):
-        verse_id_s, lang = str(ref_id).split(":", 1)
-    else:
-        verse_id_s, lang = str(ref_id), "en"
+    verse_id_s = str(ref_id).split(":", 1)[0]
     verse_id = int(verse_id_s)
-    lang = "hi" if lang == "hi" else "en"
 
     with get_db() as db:
         verse = db.execute("select * from verses where id = ?", (verse_id,)).fetchone()
-        content = db.execute(
-            "select * from verse_content where verse_id = ? and lang = ?",
-            (verse_id, lang),
-        ).fetchone()
     if not verse:
         return
-    if content and content.get("audio_path") and exists("verse-audio", content["audio_path"]):
+
+    cached = find_cached(verse_id)
+    if cached:
+        remember(verse_id, cached)
         return
 
-    # Speak the Sanskrit in Devanagari. Roman IAST sounds worse on Bulbul.
-    parts = [synthesize(verse["sanskrit"], "hi-IN")]
-    if lang == "hi":
-        meaning = verse.get("meaning_hi") or verse["meaning_en"]
-        parts.append(synthesize(meaning, "hi-IN"))
-    else:
-        parts.append(synthesize(verse["meaning_en"], "en-IN"))
-    audio = concat_mp3(parts)
-    key = f"verses/{verse['chapter']}-{verse['verse']}-{lang}.mp3"
+    audio = synthesize_verse(verse["sanskrit"])
+    key = recite_key(verse["chapter"], verse["verse"])
     put_bytes("verse-audio", key, audio)
-    with get_db() as db:
-        db.execute(
-            """
-            insert into verse_content (verse_id, lang, audio_path)
-            values (?, ?, ?)
-            on conflict(verse_id, lang) do update set audio_path = excluded.audio_path
-            """,
-            (verse_id, lang, key),
-        )
+    remember(verse_id, key)
 
 
 def build_export(export_id: str) -> None:

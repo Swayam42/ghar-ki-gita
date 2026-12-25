@@ -22,8 +22,7 @@ async def lifespan(_app: FastAPI):
     init_db()
     with get_db() as db:
         row = db.execute("select count(*) as n from verses").fetchone()
-    if not row or row["n"] < 700:
-        import_all()
+    import_all()
     thread = threading.Thread(target=worker_loop, daemon=True)
     thread.start()
     yield
@@ -41,6 +40,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
 
 app.include_router(auth_routes.router)

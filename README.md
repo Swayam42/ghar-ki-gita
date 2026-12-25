@@ -7,20 +7,20 @@ This repository holds the MVP: a React PWA, a FastAPI service, a background work
 ## What works locally
 
 - Demo sign-in (until Google + Supabase are connected)
-- All 700 verses with meaning and example
+- All 700 verses with meaning, Listen, and a real-life example
 - Today, chapters, Done, progress
 - Create a family, invite, approve
 - Ask a question, record, keep the original audio, play it back
 - Elder link with no account
 - ZIP export of approved memories
 
-Sarvam Saaras Batch, Translate, and Bulbul v4 Flash run when `SARVAM_API_KEY` is set. The worker generates one verse or question clip at a time and reuses the stored file. Family answers always use Batch, never a second REST transcription. Without a key, Listen uses the phone's speech voice and transcripts stay pending.
+Sarvam Saaras Batch, Translate, and Bulbul v4 Flash run when `SARVAM_API_KEY` is set. A signed-in Listen generates one calm Sanskrit recitation per verse, stores the MP3, and later plays reuse that file. Family answers always use Batch, never a second REST transcription. Without a key, Listen uses the phone's speech voice and transcripts stay pending.
 
 To cache the first verse clip after adding a key:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python api\scripts\generate_verse_audio.py --chapter 1 --verse 1 --lang en
+python api\scripts\generate_verse_audio.py --chapter 1 --verse 1
 ```
 
 ## Setup on Windows
