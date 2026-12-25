@@ -1,0 +1,69 @@
+import sys
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+API_ROOT = Path(__file__).resolve().parents[1]
+if str(API_ROOT) not in sys.path:
+    sys.path.insert(0, str(API_ROOT))
+
+from app.config import get_settings
+from app.db import get_db, init_db
+from app.routers import answers, auth_routes, elder, families, media, verses
+from scripts.import_verses import import_all
+from worker.main import loop as worker_loop
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    with get_db() as db:
+        row = db.execute("select count(*) as n from verses").fetchone()
+    if not row or row["n"] < 700:
+        import_all()
+    thread = threading.Thread(target=worker_loop, daemon=True)
+    thread.start()
+    yield
+
+
+settings = get_settings()
+app = FastAPI(title="Ghar Ki Gita", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        settings.app_origin,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth_routes.router)
+app.include_router(verses.router)
+app.include_router(families.router)
+app.include_router(answers.router)
+app.include_router(elder.router)
+app.include_router(media.router)
+
+
+@app.get("/health")
+def health():
+    with get_db() as db:
+        verses = db.execute("select count(*) as n from verses").fetchone()["n"]
+        queued = db.execute("select count(*) as n from jobs where status = 'queued'").fetchone()["n"]
+        cached_clips = db.execute(
+            "select count(*) as n from verse_content where audio_path is not null"
+        ).fetchone()["n"]
+    return {
+        "ok": True,
+        "verses": verses,
+        "queued_jobs": queued,
+        "cached_verse_clips": cached_clips,
+        "sarvam": bool(settings.sarvam_api_key),
+        "mode": settings.app_mode,
+    }
