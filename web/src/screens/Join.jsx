@@ -8,6 +8,7 @@ export default function Join({ onNeedAuth }) {
   const navigate = useNavigate();
   const [status, setStatus] = useState("");
   const [code, setCode] = useState(sessionStorage.getItem("gkg_join_code") || "");
+  const [showCode, setShowCode] = useState(Boolean(sessionStorage.getItem("gkg_join_code")));
   const [busy, setBusy] = useState(false);
   const hash = typeof window !== "undefined" ? window.location.hash.replace("#", "") : "";
 
@@ -22,7 +23,6 @@ export default function Join({ onNeedAuth }) {
   useEffect(() => {
     if (hash) sessionStorage.setItem("gkg_invite", hash);
     const token = sessionStorage.getItem("gkg_invite");
-    const savedCode = sessionStorage.getItem("gkg_join_code");
     if (!getToken()) {
       const path = slug ? `/join/${slug}${hash ? `#${hash}` : ""}` : "/join";
       sessionStorage.setItem("gkg_join_path", path);
@@ -44,12 +44,7 @@ export default function Join({ onNeedAuth }) {
           setStatus(err.message);
         })
         .finally(() => setBusy(false));
-      return;
     }
-    if (savedCode && !slug) {
-      setCode(savedCode);
-    }
-    setStatus("");
   }, [slug, navigate, onNeedAuth, hash]);
 
   async function submit(event) {
@@ -73,7 +68,7 @@ export default function Join({ onNeedAuth }) {
     }
   }
 
-  if (hash || sessionStorage.getItem("gkg_invite") || (busy && !code)) {
+  if (hash || sessionStorage.getItem("gkg_invite") || (busy && !showCode)) {
     return (
       <main className="landing">
         <section className="band">
@@ -96,29 +91,37 @@ export default function Join({ onNeedAuth }) {
         <figure className="auth-drawing">
           <img src="/art/family-circle.webp" alt="Hand-drawn family sitting together" />
         </figure>
-        <form className="auth-card" onSubmit={submit}>
+        <div className="auth-card">
           <p className="kicker">Join a family</p>
-          <h1 className="display display-lg">Enter the family code</h1>
+          <h1 className="display display-lg">Open the link they sent</h1>
           <p className="lede">
-            The keeper shares this short code. You stay outside until they approve you. A wrong code shows nothing private.
+            Ask the keeper to send the join link on WhatsApp. Tap it. You stay outside until they approve you.
           </p>
-          <label className="field">
-            <span>Family code</span>
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="ABCD-EFGH"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck="false"
-              autoFocus
-            />
-          </label>
-          {status ? <p className="fine">{status}</p> : null}
-          <button className="btn wide" disabled={busy} type="submit">
-            {busy ? "Asking…" : "Ask to join"}
-          </button>
-        </form>
+          {showCode ? (
+            <form className="stack" onSubmit={submit}>
+              <label className="field">
+                <span>Backup family code</span>
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder="ABCD-EFGH"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  autoFocus
+                />
+              </label>
+              {status ? <p className="fine">{status}</p> : null}
+              <button className="btn wide" disabled={busy} type="submit">
+                {busy ? "Asking…" : "Ask to join"}
+              </button>
+            </form>
+          ) : (
+            <button className="btn ghost wide" type="button" onClick={() => setShowCode(true)}>
+              I was given a code instead
+            </button>
+          )}
+        </div>
       </section>
     </main>
   );

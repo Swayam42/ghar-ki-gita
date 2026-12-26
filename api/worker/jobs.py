@@ -98,27 +98,55 @@ def process_answer(answer_id: str) -> None:
                 (transcript, lang, result.get("job_id"), answer_id),
             )
 
-    if sarvam_ready() and transcript and not translation:
+    if sarvam_ready() and transcript:
         with get_db() as db:
             question = db.execute(
-                "select asked_by from questions where id = ?",
+                "select asked_by, family_id from questions where id = ?",
                 (answer["question_id"],),
             ).fetchone()
-            reader_lang = "en"
-            if question and question.get("asked_by"):
+            reader_langs = {"en"}
+            if question:
+                rows = db.execute(
+                    """
+                    select distinct p.language
+                    from memberships m
+                    join profiles p on p.id = m.user_id
+                    where m.family_id = ? and m.status = 'active'
+                    """,
+                    (question["family_id"],),
+                ).fetchall()
+                found = {row["language"] for row in rows if row.get("language") in {"en", "hi"}}
+                if found:
+                    reader_langs = found
+            current = db.execute("select * from answers where id = ?", (answer_id,)).fetchone()
+        updates = {}
+        for reader_lang in sorted(reader_langs):
+            column = "translation_hi" if reader_lang == "hi" else "translation_en"
+            if current and current.get(column):
+                continue
+            target = lang_to_bcp(reader_lang)
+            if lang and lang.lower() not in {"unknown", "auto"} and languages_differ(lang, target):
+                updates[column] = translate(transcript, lang, target)
+            elif lang and not languages_differ(lang, target):
+                updates[column] = transcript
+        if question and question.get("asked_by"):
+            with get_db() as db:
                 profile = db.execute(
                     "select language from profiles where id = ?",
                     (question["asked_by"],),
                 ).fetchone()
-                if profile and profile.get("language"):
-                    reader_lang = profile["language"]
-        target = lang_to_bcp(reader_lang)
-        if lang and lang.lower() not in {"unknown", "auto"} and languages_differ(lang, target):
-            translation = translate(transcript, lang, target)
+            asker_lang = (profile or {}).get("language") or "en"
+            asker_text = updates.get("translation_hi" if asker_lang == "hi" else "translation_en")
+            if not asker_text and current:
+                asker_text = current.get("translation_hi" if asker_lang == "hi" else "translation_en")
+            if asker_text and not translation:
+                updates["translation"] = asker_text
+        if updates:
+            assignments = ", ".join(f"{key} = ?" for key in updates)
             with get_db() as db:
                 db.execute(
-                    "update answers set translation = ? where id = ?",
-                    (translation, answer_id),
+                    f"update answers set {assignments} where id = ?",
+                    (*updates.values(), answer_id),
                 )
 
     with get_db() as db:

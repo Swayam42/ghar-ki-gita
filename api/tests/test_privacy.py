@@ -49,6 +49,18 @@ def test_pending_and_outsider_cannot_read_family():
         assert blocked.status_code == 401
 
 
+def test_translate_answer_hides_from_outsiders():
+    with TestClient(app) as client:
+        keeper = _login(client, "Translate Keeper")
+        family = client.post("/families", headers=keeper, json={"name": "Translate Ghar"}).json()
+        outsider = _login(client, "Translate Outsider")
+        denied = client.post(
+            f"/families/{family['id']}/answers/missing/translate",
+            headers=outsider,
+        )
+        assert denied.status_code == 404
+
+
 def test_verse_list_does_not_require_sarvam():
     with TestClient(app) as client:
         health = client.get("/health")

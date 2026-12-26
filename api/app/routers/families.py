@@ -7,10 +7,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.auth import audit, current_user, hash_token, require_adult, require_member
+from app.auth import audit, current_user, hash_token, member_is_here, require_adult, require_member
 from app.db import get_db, new_id, utcnow
 from app.rate_limit import limit
 from app.security import hash_secret, new_code, seal, unseal
+from app.routers.answers import translation_for
 from app.services.jobs import enqueue
 from app.services.sarvam import sarvam_ready
 from app.storage import signed_download_url
@@ -162,13 +163,24 @@ def get_family(family_id: str, user=Depends(current_user)):
     with get_db() as db:
         members = db.execute(
             """
-            select m.user_id, m.role, m.status, p.display_name, p.avatar_preset
+            select m.user_id, m.role, m.status, p.display_name, p.avatar_preset, p.last_seen_at
             from memberships m join profiles p on p.id = m.user_id
             where m.family_id = ? and m.status != 'removed'
             order by m.created_at
             """,
             (family_id,),
         ).fetchall()
+        members = [
+            {
+                "user_id": row["user_id"],
+                "role": row["role"],
+                "status": row["status"],
+                "display_name": row["display_name"],
+                "avatar_preset": row["avatar_preset"],
+                "here": row["status"] == "active" and member_is_here(row.get("last_seen_at")),
+            }
+            for row in members
+        ]
         invites = []
         if member["role"] == "keeper":
             invites = db.execute(
@@ -383,6 +395,7 @@ def memories(family_id: str, user=Depends(current_user)):
             member["role"] == "keeper" and answer["status"] in ("pending_review", "processing", "failed")
         ) or answer.get("speaker_id") == user["id"]:
             item = dict(answer)
+            item["translation"] = translation_for(answer, user.get("language"))
             play_key = answer.get("playback_path") or answer.get("original_path")
             if play_key and answer["status"] in ("ready", "pending_review", "processing"):
                 item["audio_url"] = signed_download_url("family-audio", play_key)

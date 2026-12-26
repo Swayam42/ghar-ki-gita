@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import DoneToast from "../components/DoneToast";
 import { PageSkeleton } from "../components/Skeleton";
+import VerseFolders from "../components/VerseFolders";
 import VerseReader from "../components/VerseReader";
 import { api } from "../lib/api";
 
@@ -11,6 +12,9 @@ export default function Verse() {
   const [verse, setVerse] = useState(null);
   const [question, setQuestion] = useState("How have you lived this teaching in our family?");
   const [families, setFamilies] = useState([]);
+  const [family, setFamily] = useState(null);
+  const [memories, setMemories] = useState([]);
+  const [language, setLanguage] = useState("en");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
@@ -22,7 +26,22 @@ export default function Verse() {
     setVerse(null);
     setNote("");
     api(`/verses/${id}`).then(setVerse);
-    api("/families").then(setFamilies).catch(() => setFamilies([]));
+    api("/me").then((profile) => setLanguage(profile.profile?.language || "en")).catch(() => {});
+    api("/families").then(async (list) => {
+      setFamilies(list);
+      const current = list.find((item) => item.status === "active");
+      if (!current) {
+        setFamily(null);
+        setMemories([]);
+        return;
+      }
+      const [detail, house] = await Promise.all([
+        api(`/families/${current.id}`),
+        api(`/families/${current.id}/memories`),
+      ]);
+      setFamily(detail);
+      setMemories(house.filter((question) => String(question.verse_id) === String(id)));
+    }).catch(() => setFamilies([]));
     window.scrollTo(0, 0);
   }, [id]);
 
@@ -138,9 +157,22 @@ export default function Verse() {
               <textarea value={question} onChange={(e) => setQuestion(e.target.value)} />
             </label>
             <button className="btn wide" disabled={busy} onClick={ask}>
-              Create elder link
+              Copy elder link
             </button>
             {note ? <p className="notice">{note}</p> : null}
+            {family ? (
+              <VerseFolders
+                memories={memories}
+                family={family}
+                language={language}
+                onRefresh={async () => {
+                  const house = await api(`/families/${family.id}/memories`);
+                  setMemories(house.filter((question) => String(question.verse_id) === String(id)));
+                }}
+              />
+            ) : (
+              <p className="fine">Create a family first, then ask and keep voices under this verse.</p>
+            )}
           </div>
         }
       />

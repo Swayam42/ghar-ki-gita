@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.db import get_db, new_id, utcnow
 from app.rate_limit import limit
 from app.services.jobs import enqueue
+from app.services.sarvam import lang_to_bcp, languages_differ, sarvam_ready, translate
 from app.storage import get_bytes, sha256_bytes, signed_download_url, signed_upload_url
 
 router = APIRouter()
@@ -34,6 +35,25 @@ def ext_for(content_type: str) -> str:
     return mapping.get(content_type, "webm")
 
 
+def answer_object_path(family_id: str, verse_id: int, speaker_name: str, answer_id: str, ext: str) -> str:
+    import re
+
+    slug = re.sub(r"[^a-z0-9]+", "-", (speaker_name or "voice").lower()).strip("-") or "voice"
+    return f"families/{family_id}/verses/{verse_id}/{slug}/{answer_id}/original.{ext}"
+
+
+def translation_for(answer: dict, language: str | None) -> str | None:
+    lang = "hi" if language == "hi" else "en"
+    cached = answer.get("translation_hi") if lang == "hi" else answer.get("translation_en")
+    if cached:
+        return cached
+    spoken = answer.get("lang")
+    transcript = answer.get("transcript")
+    if transcript and spoken and not languages_differ(spoken, lang):
+        return transcript
+    return answer.get("translation")
+
+
 @router.post("/families/{family_id}/answers")
 def create_answer(family_id: str, body: AnswerCreate, request: Request, user=Depends(current_user)):
     limit(request, "upload", 30)
@@ -49,7 +69,7 @@ def create_answer(family_id: str, body: AnswerCreate, request: Request, user=Dep
         raise HTTPException(404, "Not found")
     answer_id = new_id()
     ext = ext_for(body.content_type)
-    path = f"families/{family_id}/answers/{answer_id}/original.{ext}"
+    path = answer_object_path(family_id, question["verse_id"], body.speaker_name, answer_id, ext)
     with get_db() as db:
         db.execute(
             """
@@ -137,6 +157,37 @@ def answer_audio(family_id: str, answer_id: str, user=Depends(current_user)):
         raise HTTPException(404, "Not found")
     key = answer.get("playback_path") or answer["original_path"]
     return {"url": signed_download_url("family-audio", key)}
+
+
+@router.post("/families/{family_id}/answers/{answer_id}/translate")
+def translate_answer(family_id: str, answer_id: str, user=Depends(current_user)):
+    member = require_member(family_id, user)
+    language = "hi" if user.get("language") == "hi" else "en"
+    with get_db() as db:
+        answer = db.execute(
+            "select * from answers where id = ? and family_id = ? and deleted_at is null",
+            (answer_id, family_id),
+        ).fetchone()
+    if not answer:
+        raise HTTPException(404, "Not found")
+    if answer["status"] != "ready" and member["role"] != "keeper" and answer.get("speaker_id") != user["id"]:
+        raise HTTPException(404, "Not found")
+    existing = translation_for(answer, language)
+    if existing:
+        return {"translation": existing, "language": language}
+    transcript = answer.get("transcript")
+    spoken = answer.get("lang")
+    if not transcript:
+        raise HTTPException(400, "The transcript is still being written")
+    if not sarvam_ready():
+        raise HTTPException(503, "Translation is not ready")
+    text = transcript
+    if spoken and languages_differ(spoken, language):
+        text = translate(transcript, spoken, lang_to_bcp(language))
+    column = "translation_hi" if language == "hi" else "translation_en"
+    with get_db() as db:
+        db.execute(f"update answers set {column} = ? where id = ?", (text, answer_id))
+    return {"translation": text, "language": language}
 
 
 @router.post("/families/{family_id}/answers/{answer_id}/approve")

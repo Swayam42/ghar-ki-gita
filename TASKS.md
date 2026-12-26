@@ -8,14 +8,14 @@ Status: local complete, cloud pending
 
 - [x] Repo skeleton, `.gitignore`, `.env.example`
 - [x] FastAPI `/health`, demo `/me`, verse import
-- [x] Separate local sign-up and log-in, with a return code
+- [x] Separate local sign-up and log-in, with email and a password
 - [x] Family join code, pending approval, keeper rotate
 - [x] Supabase JWT verify, private bucket setup script, and production fail-closed config
 - [x] 700 verses in the local database
 - [ ] GitHub repository
 - [ ] Supabase project, Google OAuth, Sarvam key
 - [ ] Cloudflare Pages and Render
-- [ ] One stored Bulbul clip (needs `SARVAM_API_KEY`)
+- [x] One stored Bulbul clip (needs `SARVAM_API_KEY`)
 
 ## M2 Read the Gita (26 Dec)
 
@@ -32,8 +32,11 @@ Status: local complete
 Status: local complete
 
 - [x] Create family, invite, pending approval, keeper tools
-- [x] Short family code for join, hashed and sealed, keeper-only
+- [x] WhatsApp join link and QR as the main invite path
+- [x] Short family code for join, hashed and sealed, keeper-only backup
 - [x] Outsider family routes return 404
+- [x] Family invite is one control: WhatsApp, Link, or Nearby
+- [x] Members who are in the app can see who is here and ask them to share
 
 ## M4 Keep the voice (28 Dec)
 
@@ -44,13 +47,16 @@ Status: local complete
 
 ## M5 Elder link and Sarvam (28 Dec)
 
-Status: elder page and worker path complete, live Sarvam pending key
+Status: elder page and worker path complete. Live Bulbul, Saaras Batch, and Translate answered
 
 - [x] No-login elder page
 - [x] Keeper approval path
 - [x] Worker processes answers
 - [x] Saaras Batch, Translate, and Bulbul client with cache, queue, and backoff
-- [ ] Live Saaras / Translate / Bulbul with a real key
+- [x] Live Saaras / Translate / Bulbul with a real key
+- [x] Elder page matches the dark house
+- [x] Voices are filed under the verse and the speaker
+- [x] Transcripts can be shown in the member's language
 
 ## M6 Ship (29 Dec)
 
@@ -59,7 +65,7 @@ Status: pending deploy
 - [x] README setup steps
 - [x] Local security check for outsider access
 - [ ] Production URL
-- [ ] Demo video
+- [x] 15-second local demo recording of Listen
 
 ## Out of MVP
 

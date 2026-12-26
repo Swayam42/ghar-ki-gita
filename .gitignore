@@ -17,5 +17,7 @@ data/audio/
 *.mp3
 !web/public/**
 *.zip
+*.mp4
+demo/
 .DS_Store
 Thumbs.db

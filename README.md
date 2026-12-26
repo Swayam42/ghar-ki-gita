@@ -6,8 +6,8 @@ This repository holds the MVP: a React PWA, a FastAPI service, a background work
 
 ## What works locally
 
-- Sign up and log in as separate steps. Local accounts use a return code. Google sign-in turns on when Supabase keys are set and `APP_MODE=production`
-- Create a family and share a short family code. Join requests stay pending until the keeper approves
+- Sign up and log in as separate steps. Local accounts use email and a password. Google sign-in turns on when Supabase keys are set and `APP_MODE=production`
+- Create a family and send a WhatsApp join link or QR. A typed family code stays as a backup. Join requests stay pending until the keeper approves
 - All 700 verses with meaning, Listen, and a real-life example
 - Today, chapters, Done, progress
 - Create a family, invite, approve

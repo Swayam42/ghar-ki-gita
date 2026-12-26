@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -8,7 +10,7 @@ from fastapi import Depends, Header, HTTPException
 
 from app.config import get_settings
 from app.db import get_db, new_id, utcnow
-from app.security import codes_match, hash_secret, new_code
+from app.security import codes_match, hash_password, verify_password
 
 ALGORITHM = "HS256"
 _jwks_client: jwt.PyJWKClient | None = None
@@ -156,6 +158,7 @@ def current_user(authorization: Annotated[str | None, Header()] = None) -> dict:
     if not user_id:
         raise HTTPException(401, "Sign in again")
     profile = ensure_profile(user_id, payload.get("name"))
+    touch_presence(user_id)
     profile["token_payload"] = payload
     return profile
 
@@ -208,73 +211,152 @@ def audit(family_id: str | None, actor_id: str | None, action: str) -> None:
         )
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PRIVATE_PROFILE_KEYS = ("token_payload", "login_code_hash", "password_hash")
+
+
+def normalize_email(value: str) -> str:
+    email = (value or "").strip().lower()
+    if not EMAIL_RE.match(email) or len(email) > 120:
+        raise HTTPException(400, "Enter a valid email address")
+    return email
+
+
+def require_password(password: str) -> str:
+    if len(password or "") < 8:
+        raise HTTPException(400, "Use a password with at least 8 characters")
+    if len(password) > 128:
+        raise HTTPException(400, "Use a shorter password")
+    return password
+
+
 def public_profile(profile: dict) -> dict:
-    return {k: v for k, v in profile.items() if k not in ("token_payload", "login_code_hash")}
+    return {k: v for k, v in profile.items() if k not in PRIVATE_PROFILE_KEYS}
 
 
-def create_local_account(display_name: str, language: str = "en") -> dict:
+def touch_presence(user_id: str) -> None:
+    with get_db() as db:
+        db.execute("update profiles set last_seen_at = ? where id = ?", (utcnow(), user_id))
+
+
+def member_is_here(last_seen_at: str | None, window_seconds: int = 90) -> bool:
+    if not last_seen_at:
+        return False
+    try:
+        seen = datetime.fromisoformat(last_seen_at)
+    except ValueError:
+        return False
+    if seen.tzinfo is None:
+        seen = seen.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - seen <= timedelta(seconds=window_seconds)
+
+
+def _email_taken(email: str, skip_id: str | None = None) -> bool:
+    with get_db() as db:
+        row = db.execute("select id from profiles where email = ?", (email,)).fetchone()
+    return bool(row and row["id"] != skip_id)
+
+
+def _issue_session(profile: dict, action: str) -> dict:
+    token = create_local_token(profile["id"], extra={"name": profile["display_name"]})
+    audit(None, profile["id"], action)
+    return {"token": token, "profile": public_profile(profile)}
+
+
+def create_local_account(
+    display_name: str,
+    language: str = "en",
+    email: str | None = None,
+    password: str | None = None,
+) -> dict:
     user_id = new_id()
-    login_code = new_code()
     lang = language if language in ("en", "hi") else "en"
+    clean_email = normalize_email(email or "")
+    clean_password = require_password(password or "")
+    if _email_taken(clean_email):
+        raise HTTPException(409, "That email already has an account. Log in instead.")
     with get_db() as db:
         db.execute(
             """
             insert into profiles (
               id, display_name, avatar_kind, avatar_preset, language,
-              daily_target, timezone, adult_confirmed_at, login_code_hash, created_at
-            ) values (?, ?, 'preset', 'lotus', ?, 3, 'Asia/Kolkata', ?, ?, ?)
+              daily_target, timezone, adult_confirmed_at, email, password_hash, created_at
+            ) values (?, ?, 'preset', 'lotus', ?, 3, 'Asia/Kolkata', ?, ?, ?, ?)
             """,
-            (user_id, display_name, lang, utcnow(), hash_secret(login_code), utcnow()),
+            (
+                user_id,
+                display_name,
+                lang,
+                utcnow(),
+                clean_email,
+                hash_password(clean_password),
+                utcnow(),
+            ),
         )
         profile = db.execute("select * from profiles where id = ?", (user_id,)).fetchone()
-    token = create_local_token(user_id, extra={"name": display_name})
-    audit(None, user_id, "auth.signup")
-    return {"token": token, "profile": public_profile(profile), "login_code": login_code}
+    return _issue_session(profile, "auth.signup")
 
 
-def login_local_account(display_name: str, login_code: str | None) -> dict:
+def login_local_account(email: str, password: str) -> dict:
+    clean_email = normalize_email(email)
+    with get_db() as db:
+        row = db.execute("select * from profiles where email = ?", (clean_email,)).fetchone()
+    stored = row.get("password_hash") if row else hash_password("not-the-password")
+    if not row or not verify_password(password or "", stored):
+        raise HTTPException(401, "Email or password is wrong.")
+    return _issue_session(row, "auth.login")
+
+
+def upgrade_local_account(display_name: str, login_code: str, email: str, password: str) -> dict:
     name = display_name.strip()
+    clean_email = normalize_email(email)
+    clean_password = require_password(password)
     with get_db() as db:
         rows = db.execute(
             "select * from profiles where lower(display_name) = lower(?)",
             (name,),
         ).fetchall()
-    if not rows:
-        raise HTTPException(401, "No account with that name. Sign up first.")
-
     matched = None
-    if login_code:
-        for row in rows:
-            if codes_match(login_code, row.get("login_code_hash")):
-                matched = row
-                break
-        if not matched:
-            raise HTTPException(401, "That return code does not match this name.")
-    else:
-        open_rows = [row for row in rows if not row.get("login_code_hash")]
-        if len(open_rows) == 1 and len(rows) == 1:
-            matched = open_rows[0]
-        else:
-            raise HTTPException(401, "Enter the return code from when you signed up.")
+    for row in rows:
+        if codes_match(login_code, row.get("login_code_hash")):
+            matched = row
+            break
+    if not matched:
+        raise HTTPException(401, "That name and return code do not match an older account.")
+    if matched.get("email") and matched.get("password_hash"):
+        raise HTTPException(400, "This account already uses email. Log in with email and password.")
+    if _email_taken(clean_email, skip_id=matched["id"]):
+        raise HTTPException(409, "That email already has an account. Log in instead.")
+    with get_db() as db:
+        db.execute(
+            "update profiles set email = ?, password_hash = ? where id = ?",
+            (clean_email, hash_password(clean_password), matched["id"]),
+        )
+        profile = db.execute("select * from profiles where id = ?", (matched["id"],)).fetchone()
+    return _issue_session(profile, "auth.upgrade")
 
-    issued = None
-    if not matched.get("login_code_hash"):
-        issued = new_code()
-        with get_db() as db:
-            db.execute(
-                "update profiles set login_code_hash = ? where id = ?",
-                (hash_secret(issued), matched["id"]),
-            )
-            matched = db.execute("select * from profiles where id = ?", (matched["id"],)).fetchone()
 
-    token = create_local_token(matched["id"], extra={"name": matched["display_name"]})
-    audit(None, matched["id"], "auth.login")
-    payload = {"token": token, "profile": public_profile(matched)}
-    if issued:
-        payload["login_code"] = issued
-    return payload
+def set_login_details(user: dict, email: str, password: str) -> dict:
+    clean_email = normalize_email(email)
+    clean_password = require_password(password)
+    if user.get("email") and user.get("password_hash"):
+        raise HTTPException(400, "This account already uses email. Log in with email and password.")
+    if _email_taken(clean_email, skip_id=user["id"]):
+        raise HTTPException(409, "That email already has an account. Log in instead.")
+    with get_db() as db:
+        db.execute(
+            "update profiles set email = ?, password_hash = ? where id = ?",
+            (clean_email, hash_password(clean_password), user["id"]),
+        )
+        profile = db.execute("select * from profiles where id = ?", (user["id"],)).fetchone()
+    audit(None, user["id"], "auth.credentials")
+    return {"profile": public_profile(profile)}
 
 
 def create_demo_user(display_name: str) -> dict:
-    created = create_local_account(display_name)
+    created = create_local_account(
+        display_name,
+        email=f"{new_id()}@local.test",
+        password=secrets.token_urlsafe(16),
+    )
     return {"token": created["token"], "profile": created["profile"]}

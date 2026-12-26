@@ -72,7 +72,7 @@ export default function App() {
         <Route path="/login" element={<Auth mode="login" onReady={() => { loadSession(); }} />} />
         <Route path="/signup" element={<Auth mode="signup" onReady={() => { loadSession(); }} />} />
         <Route path="/" element={<Landing />} />
-        <Route path="*" element={<Landing />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
   }

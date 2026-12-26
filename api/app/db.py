@@ -124,6 +124,9 @@ create table if not exists profiles (
   timezone text not null default 'Asia/Kolkata',
   adult_confirmed_at text,
   login_code_hash text,
+  email text,
+  password_hash text,
+  last_seen_at text,
   created_at text not null
 );
 create table if not exists families (
@@ -206,6 +209,8 @@ create table if not exists answers (
   duration_s integer,
   transcript text,
   translation text,
+  translation_en text,
+  translation_hi text,
   lang text,
   sarvam_job_id text,
   status text not null default 'uploading',
@@ -265,12 +270,25 @@ def _ensure_sqlite_columns(db: Connection) -> None:
     answer_cols = _sqlite_columns(db, "answers")
     if "sarvam_job_id" not in answer_cols:
         db.execute("alter table answers add column sarvam_job_id text")
+    if "translation_en" not in answer_cols:
+        db.execute("alter table answers add column translation_en text")
+    if "translation_hi" not in answer_cols:
+        db.execute("alter table answers add column translation_hi text")
     job_cols = _sqlite_columns(db, "jobs")
     if "run_after" not in job_cols:
         db.execute("alter table jobs add column run_after text")
     profile_cols = _sqlite_columns(db, "profiles")
     if "login_code_hash" not in profile_cols:
         db.execute("alter table profiles add column login_code_hash text")
+    if "email" not in profile_cols:
+        db.execute("alter table profiles add column email text")
+    if "password_hash" not in profile_cols:
+        db.execute("alter table profiles add column password_hash text")
+    if "last_seen_at" not in profile_cols:
+        db.execute("alter table profiles add column last_seen_at text")
+    db.execute(
+        "create unique index if not exists profiles_email_idx on profiles (email) where email is not null"
+    )
     family_cols = _sqlite_columns(db, "families")
     if "join_code_hash" not in family_cols:
         db.execute("alter table families add column join_code_hash text")

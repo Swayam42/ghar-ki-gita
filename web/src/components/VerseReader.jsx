@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, getToken } from "../lib/api";
 import AudioPlayer from "./AudioPlayer";
+import LifeNote from "./LifeNote";
 
 const PANELS = [
   { id: "meaning", label: "Meaning" },
@@ -82,7 +83,7 @@ export default function VerseReader({ verse, askPanel }) {
       ) : null}
       {panel === "life" ? (
         <div className="example-block" role="tabpanel">
-          {verse.example ? <p className="life-example">{verse.example}</p> : <p className="fine">No real-life note yet.</p>}
+          <LifeNote example={verse.example} />
         </div>
       ) : null}
       {panel === "ask" ? (

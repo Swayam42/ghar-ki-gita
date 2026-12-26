@@ -89,7 +89,22 @@ def elder_answer(body: ElderAnswer, request: Request, elder=Depends(current_elde
         raise HTTPException(400, "Consent is required")
     answer_id = new_id()
     ext = "webm" if "webm" in body.content_type else "m4a" if "mp4" in body.content_type else "webm"
-    path = f"families/{elder['family_id']}/answers/{answer_id}/original.{ext}"
+    with get_db() as db:
+        question = db.execute(
+            "select verse_id from questions where id = ? and family_id = ?",
+            (elder["question_id"], elder["family_id"]),
+        ).fetchone()
+    if not question:
+        raise HTTPException(404, "Not found")
+    from app.routers.answers import answer_object_path
+
+    path = answer_object_path(
+        elder["family_id"],
+        question["verse_id"],
+        body.speaker_name,
+        answer_id,
+        ext,
+    )
     with get_db() as db:
         db.execute(
             """

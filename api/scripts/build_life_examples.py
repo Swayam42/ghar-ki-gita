@@ -21,15 +21,14 @@ OUT_PATH = ROOT / "data" / "verses" / "life_examples.json"
 HAND_EN = {
     "1.1": (
         "Lesson: Dhritarashtra says \"my sons\" and \"Pandu's sons\" before he even asks what happened. "
-        "Blind attachment splits one family into two sides.\n\n"
-        "Try this: when a fight starts at home, ask what actually happened before you pick \"my people.\"\n\n"
-        "Today: a parent who only hears their own child's side will miss the truth. Sit everyone down and listen first."
+        "Love that picks a side can split one family into two camps.\n\n"
+        "Try this: when a fight starts at home, ask what actually happened before you gather \"my people.\"\n\n"
+        "Today: a parent who only hears their own child's side will miss the hurt on the other side. Sit everyone down. Listen first."
     ),
     "1.2": (
-        "Lesson: Duryodhana sees the Pandava army standing in order and goes straight to his teacher. "
-        "Panic looks for someone else to carry the fear.\n\n"
-        "Try this: when you feel unready, name the fear to someone you trust, then do the next small duty.\n\n"
-        "Today: before an exam or a hard talk at home, anxiety can make a prepared person feel empty. Breathe, then start the work in front of you."
+        "Lesson: Duryodhana sees the other army standing ready and runs to his teacher. Fear wants someone else to carry it.\n\n"
+        "Try this: when you feel unready, tell one person you trust, then do the next small duty with them nearby.\n\n"
+        "Today: before an exam or a hard talk at home, even a prepared person can feel empty. Breathe. Then start the work in front of you."
     ),
     "1.3": (
         "Lesson: Duryodhana tells Drona that Drona's own clever student is leading the other army. "
@@ -148,9 +147,9 @@ HAND_EN = {
         "Today: before you cut off a parent after a fight, remember the years they fed you, and still say what hurt."
     ),
     "1.26": (
-        "Lesson: Arjuna sees uncles, grandfathers, teachers, cousins, and friends. The battlefield is his own family.\n\n"
-        "Try this: most of our hardest duties are with people we love, not with strangers.\n\n"
-        "Today: the person you must speak honestly to may be sitting at your own table. Do not wait for a safer audience."
+        "Lesson: Arjuna looks across the field and sees uncles, teachers, cousins, and friends. The hardest duty is standing in front of people he loves.\n\n"
+        "Try this: most of our hardest talks are with family, not with strangers.\n\n"
+        "Today: the person you need to speak honestly to may already be at your table. Do not wait for a safer room."
     ),
     "1.27": (
         "Lesson: In both armies Arjuna sees only family: in-laws, friends, kinsmen. There is no clean \"them\" left.\n\n"
@@ -158,9 +157,9 @@ HAND_EN = {
         "Today: a property talk or a wedding seating fight can make cousins feel like opponents. Keep the person larger than the issue."
     ),
     "1.28": (
-        "Lesson: Pity floods Arjuna and he starts to speak: he is seeing his own people. Feeling arrives before any philosophy.\n\n"
-        "Try this: let the feeling be named. Hiding it does not make you strong.\n\n"
-        "Today: if your throat tightens before a family talk, say \"this is hard for me\" and then say the true thing."
+        "Lesson: Pity floods Arjuna before he can argue. He is looking at his own people, and the feeling comes first.\n\n"
+        "Try this: let the feeling be named. Hiding it does not make you stronger.\n\n"
+        "Today: if your throat tightens before a family talk, say \"this is hard for me,\" then say the true thing."
     ),
     "1.29": (
         "Lesson: Arjuna's body gives way: weak limbs, dry mouth, shaking. Grief and fear show up in the body first.\n\n"

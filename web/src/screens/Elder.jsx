@@ -3,6 +3,7 @@ import AudioPlayer from "../components/AudioPlayer";
 import Recorder from "../components/Recorder";
 import { api, setElderToken, uploadBlob } from "../lib/api";
 import { deleteLocalRecording, saveLocalRecording } from "../lib/idb";
+import { applyPrefs } from "../lib/prefs";
 
 export default function Elder() {
   const [session, setSession] = useState(null);
@@ -12,6 +13,16 @@ export default function Elder() {
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.classList.add("landing-mode");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", "#070707");
+    return () => {
+      document.documentElement.classList.remove("landing-mode");
+      applyPrefs();
+    };
+  }, []);
 
   useEffect(() => {
     const token = window.location.hash.replace("#", "");
@@ -42,70 +53,66 @@ export default function Elder() {
       await uploadBlob(created.upload_url, blob, blob.type);
       await api(`/elder/answer/${created.id}/confirm`, { method: "POST", elder: true });
       await deleteLocalRecording(created.id);
-      setDone("Your voice is with the family. The keeper will keep it safe.");
+      setDone("Your voice is with the family. They will keep it under this verse.");
     } finally {
       setSending(false);
     }
   }
 
-  if (error) {
-    return (
-      <main className="landing">
-        <nav className="landing-nav">
-          <a className="brand" href="/"><img src="/mark.svg" alt="" /> Ghar Ki Gita</a>
-        </nav>
-        <section className="band">
+  return (
+    <main className="landing elder-page">
+      <nav className="landing-nav">
+        <a className="brand" href="/">
+          <img src="/mark.svg" alt="" />
+          Ghar Ki Gita
+        </a>
+        <span className="fine">One question</span>
+      </nav>
+
+      {error ? (
+        <section className="elder-card">
+          <p className="kicker">Link</p>
           <h1 className="display display-lg">{error}</h1>
         </section>
-      </main>
-    );
-  }
-  if (!session) {
-    return (
-      <main className="splash">
-        <div>
-          <img className="splash-mark" src="/mark.svg" alt="" />
-          <p>Opening the question…</p>
-        </div>
-      </main>
-    );
-  }
-  if (done) {
-    return (
-      <main className="landing">
-        <section className="band">
+      ) : null}
+
+      {!error && !session ? (
+        <section className="elder-card">
+          <p className="kicker">Opening</p>
+          <h1 className="display display-lg">One question from the family</h1>
+        </section>
+      ) : null}
+
+      {done ? (
+        <section className="elder-card">
           <p className="kicker">{session.family_name}</p>
           <h1 className="display display-lg">{done}</h1>
         </section>
-      </main>
-    );
-  }
+      ) : null}
 
-  return (
-    <main className="landing">
-      <section className="band">
-        <p className="kicker">{session.family_name} asks</p>
-        <h1 className="display display-lg">{session.question}</h1>
-        <p className="sanskrit" style={{ marginTop: 18 }}>{session.sanskrit}</p>
-        <div style={{ marginTop: 18 }}>
+      {session && !done && !error ? (
+        <section className="elder-card">
+          <p className="kicker">{session.family_name} · {session.chapter}.{session.verse}</p>
+          <h1 className="display display-lg">{session.question}</h1>
+          <p className="sanskrit">{session.sanskrit}</p>
           <AudioPlayer src={session.question_audio_url} fallbackText={session.question} label="Hear the question" />
-        </div>
-        <div className="card stack" style={{ marginTop: 22 }}>
-          <p className="fine">This page is for one question. The family can hear and export your recording. Sarvam may process the audio to write a transcript.</p>
-          <label className="field">
-            <span>Your name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Dadi" />
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>I agree to share this recording with the family</span>
-          </label>
-          <Recorder onReady={setBlob} />
-          <button className="btn saffron wide" disabled={!blob || !consent || !name || sending} onClick={send}>
-            {sending ? "Sending…" : "Send my voice"}
-          </button>
-        </div>
-      </section>
+          <div className="elder-steps">
+            <p className="fine">This page opens one question only. The family can hear and export your recording. Sarvam may write a transcript.</p>
+            <label className="field">
+              <span>Your name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Dadi" />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <span>I agree to share this recording with the family</span>
+            </label>
+            <Recorder onReady={setBlob} />
+            <button className="btn wide" disabled={!blob || !consent || !name || sending} onClick={send}>
+              {sending ? "Sending…" : "Send my voice"}
+            </button>
+          </div>
+        </section>
+      ) : null}
     </main>
   );
 }

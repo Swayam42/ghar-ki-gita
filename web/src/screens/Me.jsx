@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { PageSkeleton } from "../components/Skeleton";
 import { api, setToken } from "../lib/api";
 import { signOutCloud } from "../lib/cloud";
@@ -7,10 +8,14 @@ import { getTextScale, getTheme, setTextScale, setTheme } from "../lib/prefs";
 const PRESETS = ["lotus", "diya", "peacock", "river", "mountain"];
 
 export default function Me({ onSignOut }) {
+  const navigate = useNavigate();
   const [me, setMe] = useState(null);
   const [exportNote, setExportNote] = useState("");
   const [text, setText] = useState(getTextScale());
   const [theme, setThemeState] = useState(getTheme());
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginNote, setLoginNote] = useState("");
 
   async function load() {
     setMe(await api("/me"));
@@ -21,6 +26,19 @@ export default function Me({ onSignOut }) {
   async function save(patch) {
     await api("/me", { method: "PATCH", body: patch });
     await load();
+  }
+
+  async function saveLogin(event) {
+    event.preventDefault();
+    setLoginNote("");
+    try {
+      await api("/me/login-details", { method: "POST", body: { email: email.trim(), password } });
+      setPassword("");
+      setLoginNote("Email login is saved. Use this email and password next time.");
+      await load();
+    } catch (err) {
+      setLoginNote(err.message);
+    }
   }
 
   async function exportFamily() {
@@ -72,6 +90,23 @@ export default function Me({ onSignOut }) {
           <span>Name</span>
           <input defaultValue={profile.display_name} onBlur={(e) => save({ display_name: e.target.value })} />
         </label>
+        {profile.email ? (
+          <p className="fine">Login email: {profile.email}</p>
+        ) : me.mode === "local" ? (
+          <form className="stack" onSubmit={saveLogin}>
+            <p className="fine">Add an email and password so you can log in later without a return code.</p>
+            <label className="field">
+              <span>Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            </label>
+            <label className="field">
+              <span>Password</span>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            </label>
+            <button className="btn wide" type="submit">Save email login</button>
+            {loginNote ? <p className="fine">{loginNote}</p> : null}
+          </form>
+        ) : null}
         <label className="field">
           <span>Language</span>
           <select value={profile.language} onChange={(e) => save({ language: e.target.value })}>
@@ -120,7 +155,13 @@ export default function Me({ onSignOut }) {
         {exportNote ? <p className="fine">{exportNote}</p> : null}
       </div>
 
-      <button className="btn ghost wide" onClick={async () => { await signOutCloud(); setToken(null); onSignOut(); }}>Sign out</button>
+      <button className="btn ghost wide" onClick={async () => {
+        await signOutCloud();
+        setToken(null);
+        onSignOut();
+        navigate("/", { replace: true });
+        window.scrollTo(0, 0);
+      }}>Sign out</button>
       <p className="fine">Bhagavad Gita verse data from <a href="https://readgita.com">readgita.com</a>.</p>
     </section>
   );

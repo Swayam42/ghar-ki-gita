@@ -1,44 +1,104 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 
+def _email(prefix: str) -> str:
+    return f"{prefix}.{uuid4().hex[:10]}@example.com"
+
+
+def _signup(client: TestClient, name: str, email: str, password: str = "family-house", language: str = "en"):
+    return client.post(
+        "/auth/signup",
+        json={
+            "display_name": name,
+            "email": email,
+            "password": password,
+            "language": language,
+            "adult_confirmed": True,
+        },
+    )
+
+
 def test_login_does_not_create_an_account():
     with TestClient(app) as client:
-        missing = client.post("/auth/login", json={"display_name": "Nobody Here", "login_code": "ABCD-EFGH"})
+        missing = client.post("/auth/login", json={"email": "nobody@example.com", "password": "family-house"})
         assert missing.status_code == 401
 
-        created = client.post(
-            "/auth/signup",
-            json={"display_name": "Meera", "language": "hi", "adult_confirmed": True},
-        )
+        email = _email("meera")
+        created = _signup(client, "Meera", email, language="hi")
         assert created.status_code == 200
-        code = created.json()["login_code"]
-        assert code
+        assert "login_code" not in created.json()
+        assert "password_hash" not in created.json()["profile"]
         first_id = created.json()["profile"]["id"]
+        assert created.json()["profile"]["email"] == email
 
-        again = client.post("/auth/signup", json={"display_name": "Meera", "adult_confirmed": True})
-        assert again.status_code == 200
-        assert again.json()["profile"]["id"] != first_id
+        again = _signup(client, "Meera", email)
+        assert again.status_code == 409
 
-        bad = client.post("/auth/login", json={"display_name": "Meera", "login_code": "ZZZZ-ZZZZ"})
+        other = _signup(client, "Meera", _email("meera.two"))
+        assert other.status_code == 200
+        assert other.json()["profile"]["id"] != first_id
+
+        bad = client.post("/auth/login", json={"email": email, "password": "wrong-password"})
         assert bad.status_code == 401
 
-        restored = client.post("/auth/login", json={"display_name": "Meera", "login_code": code})
+        restored = client.post("/auth/login", json={"email": email.upper(), "password": "family-house"})
         assert restored.status_code == 200
         assert restored.json()["profile"]["id"] == first_id
         me = client.get("/me", headers={"Authorization": f"Bearer {restored.json()['token']}"})
         assert me.status_code == 200
         assert "login_code_hash" not in me.json()["profile"]
+        assert "password_hash" not in me.json()["profile"]
         assert me.json()["profile"]["language"] == "hi"
+
+
+def test_older_return_code_can_move_to_email_login():
+    from app.auth import create_local_token
+    from app.db import get_db, new_id, utcnow
+    from app.security import hash_secret
+
+    with TestClient(app) as client:
+        user_id = new_id()
+        name = f"Older Asha {user_id[:8]}"
+        with get_db() as db:
+            db.execute(
+                """
+                insert into profiles (
+                  id, display_name, avatar_kind, avatar_preset, language,
+                  daily_target, timezone, adult_confirmed_at, login_code_hash, created_at
+                ) values (?, ?, 'preset', 'lotus', 'en', 3, 'Asia/Kolkata', ?, ?, ?)
+                """,
+                (user_id, name, utcnow(), hash_secret("WXYZ-2345"), utcnow()),
+            )
+        email = _email("older.asha")
+        upgraded = client.post(
+            "/auth/upgrade",
+            json={
+                "display_name": name,
+                "login_code": "WXYZ-2345",
+                "email": email,
+                "password": "family-house",
+            },
+        )
+        assert upgraded.status_code == 200
+        assert upgraded.json()["profile"]["id"] == user_id
+        restored = client.post(
+            "/auth/login",
+            json={"email": email, "password": "family-house"},
+        )
+        assert restored.status_code == 200
+        assert restored.json()["profile"]["id"] == user_id
+        token = create_local_token(user_id)
+        me = client.get("/me", headers={"Authorization": f"Bearer {token}"})
+        assert me.json()["profile"]["email"] == email
 
 
 def test_family_code_join_stays_private_until_approval():
     with TestClient(app) as client:
-        keeper = client.post(
-            "/auth/signup",
-            json={"display_name": "Keeper Code", "adult_confirmed": True},
-        ).json()
+        keeper = _signup(client, "Keeper Code", _email("keeper.code")).json()
         keeper_headers = {"Authorization": f"Bearer {keeper['token']}"}
         family = client.post("/families", headers=keeper_headers, json={"name": "Code Ghar"}).json()
         assert family["join_code"]
@@ -52,10 +112,7 @@ def test_family_code_join_stays_private_until_approval():
         detail = client.get(f"/families/{family_id}", headers=keeper_headers).json()
         assert detail["join_code"] == family["join_code"]
 
-        guest = client.post(
-            "/auth/signup",
-            json={"display_name": "Guest Code", "adult_confirmed": True},
-        ).json()
+        guest = _signup(client, "Guest Code", _email("guest.code")).json()
         guest_headers = {"Authorization": f"Bearer {guest['token']}"}
 
         wrong = client.post("/join", headers=guest_headers, json={"code": "ZZZZ-ZZZZ"})
@@ -87,13 +144,37 @@ def test_family_code_join_stays_private_until_approval():
         assert rotated.status_code == 200
         assert rotated.json()["join_code"] != family["join_code"]
 
-        late = client.post(
-            "/auth/signup",
-            json={"display_name": "Late Guest", "adult_confirmed": True},
-        ).json()
+        late = _signup(client, "Late Guest", _email("late.guest")).json()
         stale = client.post(
             "/join",
             headers={"Authorization": f"Bearer {late['token']}"},
             json={"code": family["join_code"]},
         )
         assert stale.status_code == 404
+
+
+def test_family_members_can_see_who_is_here():
+    with TestClient(app) as client:
+        keeper = _signup(client, "Here Keeper", _email("here.keeper")).json()
+        keeper_headers = {"Authorization": f"Bearer {keeper['token']}"}
+        family = client.post("/families", headers=keeper_headers, json={"name": "Here Ghar"}).json()
+        guest = _signup(client, "Here Guest", _email("here.guest")).json()
+        guest_headers = {"Authorization": f"Bearer {guest['token']}"}
+        invite = client.post(
+            f"/families/{family['id']}/invites",
+            headers=keeper_headers,
+            json={"kind": "member"},
+        ).json()
+        joined = client.post("/join", headers=guest_headers, json={"token": invite["token"]})
+        assert joined.status_code == 200
+        client.post(
+            f"/families/{family['id']}/members/{guest['profile']['id']}",
+            headers=keeper_headers,
+        )
+        client.get("/me", headers=guest_headers)
+        detail = client.get(f"/families/{family['id']}", headers=keeper_headers).json()
+        names = {member["display_name"]: member for member in detail["members"]}
+        assert names["Here Keeper"]["here"] is True
+        assert names["Here Guest"]["here"] is True
+        assert "email" not in names["Here Guest"]
+        assert "last_seen_at" not in names["Here Guest"]

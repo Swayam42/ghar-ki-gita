@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import AudioPlayer from "../components/AudioPlayer";
+import PeopleRail from "../components/PeopleRail";
 import Recorder from "../components/Recorder";
+import VerseFolders from "../components/VerseFolders";
 import { PageSkeleton } from "../components/Skeleton";
 import { api, uploadBlob } from "../lib/api";
 import { deleteLocalRecording, saveLocalRecording } from "../lib/idb";
+import { makeJoinQr, shareJoinLink } from "../lib/invite";
 
 export default function Family() {
   const [families, setFamilies] = useState(null);
@@ -13,6 +15,9 @@ export default function Family() {
   const [name, setName] = useState("Sharma Parivar");
   const [joinCode, setJoinCode] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
+  const [qrUrl, setQrUrl] = useState("");
+  const [showCode, setShowCode] = useState(false);
+  const [showJoinCode, setShowJoinCode] = useState(false);
   const [copied, setCopied] = useState("");
   const [activeQuestion, setActiveQuestion] = useState(null);
   const [blob, setBlob] = useState(null);
@@ -21,6 +26,8 @@ export default function Family() {
   const [error, setError] = useState("");
   const [joinError, setJoinError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [verse, setVerse] = useState(null);
+  const [inviteMode, setInviteMode] = useState("whatsapp");
 
   async function refresh() {
     const profile = await api("/me");
@@ -40,9 +47,21 @@ export default function Family() {
     const detail = await api(`/families/${current.id}`);
     setFamily(detail);
     setMemories(await api(`/families/${current.id}/memories`));
+    setVerse(await api("/verses/today"));
   }
 
-  useEffect(() => { refresh().catch((err) => setError(err.message)); }, []);
+  useEffect(() => {
+    refresh().catch((err) => setError(err.message));
+    const pulse = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh().catch(() => {});
+    }, 15000);
+    return () => window.clearInterval(pulse);
+  }, []);
+
+  useEffect(() => {
+    if (!qrUrl) return;
+    document.querySelector(".join-qr")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [qrUrl]);
 
   async function createFamily(event) {
     event.preventDefault();
@@ -61,23 +80,47 @@ export default function Family() {
     }
   }
 
+  async function ensureInviteUrl() {
+    if (inviteUrl) return inviteUrl;
+    const invite = await api(`/families/${family.id}/invites`, { method: "POST", body: { kind: "member" } });
+    const url = `${window.location.origin}${invite.path}`;
+    setInviteUrl(url);
+    return url;
+  }
+
+  async function sendJoinLink() {
+    const url = await ensureInviteUrl();
+    try {
+      const how = await shareJoinLink(family.name, url);
+      setCopied(how === "shared" ? "Join link ready to send." : "WhatsApp opened with the join link. They only need to tap it.");
+    } catch {
+      await navigator.clipboard.writeText(url).catch(() => {});
+      setCopied("Join link copied. Send it on WhatsApp. They only need to tap it.");
+    }
+  }
+
+  async function copyJoinLink() {
+    const url = await ensureInviteUrl();
+    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopied("Join link copied. Send it on WhatsApp. They only need to tap it.");
+  }
+
+  async function showQr() {
+    const url = await ensureInviteUrl();
+    setQrUrl(await makeJoinQr(url));
+    setCopied("Ask them to open the phone camera and point it at this square.");
+  }
+
   async function copyCode() {
     if (!family?.join_code) return;
     await navigator.clipboard.writeText(family.join_code).catch(() => {});
-    setCopied("Family code copied. Share it only with people you want in this house.");
+    setCopied("Backup code copied. Use this only if the link cannot be opened.");
   }
 
   async function rotateCode() {
     const data = await api(`/families/${family.id}/join-code`, { method: "POST" });
     setFamily({ ...family, join_code: data.join_code });
-    setCopied("New family code is ready. The old code no longer works.");
-  }
-
-  async function makeInvite() {
-    const invite = await api(`/families/${family.id}/invites`, { method: "POST", body: { kind: "member" } });
-    const url = `${window.location.origin}${invite.path}`;
-    setInviteUrl(url);
-    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopied("New backup code is ready. The old code no longer works.");
   }
 
   async function sendAnswer() {
@@ -114,7 +157,7 @@ export default function Family() {
       <section className="stack">
         <p className="kicker">Private house</p>
         <h1 className="display display-lg">Start or join a family</h1>
-        <p className="lede">Create a room, or enter the short code the keeper shared with you.</p>
+        <p className="lede">Create a room, or open the join link your family sent on WhatsApp. You do not need to type a code.</p>
         <form className="card stack" onSubmit={createFamily}>
           <p className="kicker">Create</p>
           <label className="field">
@@ -123,22 +166,31 @@ export default function Family() {
           </label>
           <button className="btn saffron wide" type="submit">Create family</button>
         </form>
-        <form className="card stack" onSubmit={askToJoin}>
+        <div className="card stack">
           <p className="kicker">Join</p>
-          <label className="field">
-            <span>Family code</span>
-            <input
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-              placeholder="ABCD-EFGH"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck="false"
-            />
-          </label>
-          {joinError ? <p className="fine">{joinError}</p> : null}
-          <button className="btn wide" type="submit">Ask to join</button>
-        </form>
+          <p className="lede">Ask the keeper to send the join link. Tap it, then wait to be approved.</p>
+          {showJoinCode ? (
+            <form className="stack" onSubmit={askToJoin}>
+              <label className="field">
+                <span>Backup family code</span>
+                <input
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  placeholder="ABCD-EFGH"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck="false"
+                />
+              </label>
+              {joinError ? <p className="fine">{joinError}</p> : null}
+              <button className="btn wide" type="submit">Ask to join</button>
+            </form>
+          ) : (
+            <button className="btn ghost wide" type="button" onClick={() => setShowJoinCode(true)}>
+              I was given a code instead
+            </button>
+          )}
+        </div>
       </section>
     );
   }
@@ -155,6 +207,10 @@ export default function Family() {
     );
   }
 
+  const pendingMembers = (family?.members || []).filter((member) => member.status === "pending");
+  const inviteAction = inviteMode === "link" ? copyJoinLink : inviteMode === "qr" ? showQr : sendJoinLink;
+  const inviteLabel = inviteMode === "link" ? "Copy the link" : inviteMode === "qr" ? "Show QR" : "Send on WhatsApp";
+
   return (
     <section className="stack">
       <div>
@@ -162,73 +218,75 @@ export default function Family() {
         <h1 className="display display-lg">{family?.name}</h1>
       </div>
 
-      <Link className="btn saffron wide" to="/chapters">Ask about a verse</Link>
+      <PeopleRail family={family} meId={me?.profile?.id} verse={verse} onAsked={refresh} />
 
-      {family?.role === "keeper" ? (
+      <Link className="btn wide" to={verse ? `/verse/${verse.id}` : "/chapters"}>Ask about a verse</Link>
+
+      {pendingMembers.length && family?.role === "keeper" ? (
         <div className="card stack">
-          <p className="kicker">Family code</p>
-          <p className="family-code">{family.join_code}</p>
-          <p className="fine">Share this code with family. They can ask to join. You approve each person before they hear anything.</p>
-          <button className="btn wide" type="button" onClick={copyCode}>Copy family code</button>
-          <button className="btn ghost wide" type="button" onClick={rotateCode}>Make a new code</button>
-          {copied ? <p className="notice">{copied}</p> : null}
-          <button className="btn ghost wide" type="button" onClick={makeInvite}>Copy invite link</button>
-          {inviteUrl ? <p className="notice">Invite copied. The name in the link is decoration. The secret is after #.</p> : null}
-          {family.members?.map((member) => (
+          {pendingMembers.map((member) => (
             <div className="row" key={member.user_id} style={{ justifyContent: "space-between" }}>
               <div className="row">
                 <div className="avatar">{member.display_name.slice(0, 1)}</div>
                 <div>
                   <strong>{member.display_name}</strong>
-                  <div className="fine">{member.role} · {member.status}</div>
+                  <div className="fine">Waiting to enter</div>
                 </div>
               </div>
-              {member.status === "pending" ? (
-                <button className="btn ghost" onClick={async () => {
-                  await api(`/families/${family.id}/members/${member.user_id}`, { method: "POST" });
-                  await refresh();
-                }}>Approve</button>
-              ) : null}
+              <button className="btn ghost" onClick={async () => {
+                await api(`/families/${family.id}/members/${member.user_id}`, { method: "POST" });
+                await refresh();
+              }}>Approve</button>
             </div>
           ))}
         </div>
       ) : null}
 
-      {!memories.length ? (
-        <div className="empty">
-          <p className="kicker">Memories</p>
-          <p className="lede" style={{ marginTop: 8 }}>No voices yet. Open a verse and ask how the family has lived it.</p>
-        </div>
-      ) : memories.map((question) => (
-        <article className="stack" key={question.id}>
-          <div className="meta-line">
-            <span>{question.chapter}.{question.verse}</span>
-            <span>{question.asked_by_name}</span>
+      {family?.role === "keeper" ? (
+        <div className="invite-dial">
+          <p className="kicker">Bring someone in</p>
+          <div className="invite-modes" role="tablist" aria-label="How to invite">
+            {[
+              ["whatsapp", "WhatsApp"],
+              ["link", "Link"],
+              ["qr", "Nearby"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={inviteMode === id}
+                className={inviteMode === id ? "on" : ""}
+                onClick={() => setInviteMode(id)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <p className="lede">{question.body}</p>
-          {question.answers.map((answer) => (
-            <div className="memory-card" key={answer.id}>
-              <div className="row">
-                <div className="avatar">{answer.speaker_name.slice(0, 1)}</div>
-                <div>
-                  <strong>{answer.speaker_name}</strong>
-                  <div className="fine">{answer.status.replace("_", " ")}</div>
-                </div>
-              </div>
-              {answer.audio_url ? <AudioPlayer src={answer.audio_url} label={`Play ${answer.speaker_name}`} /> : null}
-              {answer.transcript ? <p>{answer.transcript}</p> : <p className="fine">The voice is saved. Transcript is still being written.</p>}
-              {answer.translation ? <p className="fine">{answer.translation}</p> : null}
-              {family.role === "keeper" && answer.status === "pending_review" ? (
-                <button className="btn saffron" onClick={async () => {
-                  await api(`/families/${family.id}/answers/${answer.id}/approve`, { method: "POST" });
-                  await refresh();
-                }}>Approve this voice</button>
-              ) : null}
+          <button className="btn wide" type="button" onClick={inviteAction}>{inviteLabel}</button>
+          {inviteMode === "qr" && qrUrl ? <img className="join-qr" src={qrUrl} alt="QR code that opens the family join link" /> : null}
+          {copied ? <p className="notice">{copied}</p> : null}
+          {showCode ? (
+            <div className="stack">
+              <p className="family-code">{family.join_code}</p>
+              <button className="btn ghost wide" type="button" onClick={copyCode}>Copy backup code</button>
+              <button className="btn ghost wide" type="button" onClick={rotateCode}>Make a new code</button>
             </div>
-          ))}
-          <button className="btn ghost" onClick={() => setActiveQuestion(question)}>Answer in your voice</button>
-        </article>
-      ))}
+          ) : (
+            <button className="text-link invite-backup" type="button" onClick={() => setShowCode(true)}>
+              Need a typed code
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      <VerseFolders
+        memories={memories}
+        family={family}
+        language={me?.profile?.language}
+        onRefresh={refresh}
+        onAnswer={setActiveQuestion}
+      />
 
       {activeQuestion ? (
         <div className="card stack">
@@ -240,7 +298,7 @@ export default function Family() {
             <span>I agree</span>
           </label>
           <Recorder onReady={setBlob} />
-          <button className="btn saffron wide" disabled={!blob || !consent || saving} onClick={sendAnswer}>
+          <button className="btn wide" disabled={!blob || !consent || saving} onClick={sendAnswer}>
             {saving ? "Saving…" : "Save this voice"}
           </button>
         </div>

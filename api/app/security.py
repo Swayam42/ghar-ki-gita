@@ -58,3 +58,36 @@ def codes_match(plain: str, stored_hash: str | None) -> bool:
     if not stored_hash:
         return False
     return hmac.compare_digest(hash_secret(plain), stored_hash)
+
+
+PASSWORD_SCHEME = "pbkdf2_sha256"
+PASSWORD_ITERATIONS = 210_000
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode(),
+        salt.encode(),
+        PASSWORD_ITERATIONS,
+    ).hex()
+    return f"{PASSWORD_SCHEME}${PASSWORD_ITERATIONS}${salt}${digest}"
+
+
+def verify_password(password: str, stored: str | None) -> bool:
+    if not stored:
+        return False
+    try:
+        scheme, iterations, salt, digest = stored.split("$", 3)
+        if scheme != PASSWORD_SCHEME:
+            return False
+        check = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode(),
+            salt.encode(),
+            int(iterations),
+        ).hex()
+    except (TypeError, ValueError):
+        return False
+    return hmac.compare_digest(check, digest)

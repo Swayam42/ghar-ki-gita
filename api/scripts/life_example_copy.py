@@ -143,9 +143,9 @@ THEMES = [
     {
         "keys": ["tear", "grief", "despair", "lament", "sorrow", "grieve", "pity", "sank", "sinking", "शोक", "आँसू", "करुणा", "दुख"],
         "en": {
-            "tail": "In a house, this is the moment someone is hurting and needs presence more than a speech.",
-            "try": "Sit with the person who is hurting. Let them finish before you advise.",
-            "today": "If a sibling or parent is crying after bad news, sit beside them. Ask what they need, then help with one practical thing.",
+            "tail": "This is the moment someone you love is hurting. They need you near, not a speech.",
+            "try": "Sit beside them. Let the tears finish. Advice can wait until they can breathe.",
+            "today": "If a sibling or parent is crying after bad news, sit close. Ask what they need, then help with one small thing.",
         },
         "hi": {
             "tail": "घर में यह वह घड़ी है जब किसी को भाषण नहीं, साथ चाहिए।",
@@ -156,7 +156,7 @@ THEMES = [
     {
         "keys": ["fear", "panic", "lost heart", "waver", "coward", "डर", "हिम्मत", "डगमग"],
         "en": {
-            "tail": "Fear gets loud just before a needed act. The verse asks for steadiness, not a show of bravery.",
+            "tail": "Fear gets loud just before a needed act. What helps is steadiness, and someone close who does not laugh at the fear.",
             "try": "Name the fear to one trusted person, then do the next small duty.",
             "today": "Before an exam or a hard talk at home, anxiety can make a prepared person feel empty. Breathe, then start.",
         },
@@ -313,9 +313,9 @@ THEMES = [
 
 
 CHAPTER_FALLBACK_EN = {
-    1: ("A family under strain still needs truth more than sides.", "Ask what actually happened before you pick my people.", "When relatives argue, keep the children out of the fight and listen to everyone first."),
-    2: ("A confused mind needs one clear next step, not a pile of speeches.", "Name the confusion, then do the next honest act.", "After bad news or a hard choice, sit still for a minute, then do the duty in front of you."),
-    3: ("A house runs on finished work, not on perfect feelings.", "Do the chore or the chapter you have been avoiding.", "Help at home without waiting to be asked, and do it without keeping score."),
+    1: ("When a family is under strain, people still need the truth more than a side.", "Ask what actually happened before you gather my people.", "When relatives argue, keep the children out of the fight. Sit everyone down and listen first."),
+    2: ("A confused heart needs one clear next step, not a pile of speeches.", "Name the confusion out loud, then do the next honest act.", "After bad news or a hard choice, sit still for a minute with someone you love, then do the duty in front of you."),
+    3: ("A house runs on finished work, even on days when the feeling is not perfect.", "Do the chore or the chapter you have been avoiding.", "Help at home without waiting to be asked, and do it without keeping score."),
     4: ("Learning starts when pride sits down.", "Ask, practise, and try again after a mistake.", "If you got something wrong, correct it today instead of defending the old answer."),
     5: ("You can work hard and still not cling to the prize.", "Share the credit, and rest without guilt when the work is done.", "After a result, thank the people who helped, then return to ordinary kindness."),
     6: ("The mind can be trained the way a body is trained.", "Sit quietly for a few minutes, then return to the task.", "When the phone pulls you, put it down and finish the next ten minutes of real work."),
@@ -395,9 +395,9 @@ def generated_hi(item: dict) -> str:
 
 EXTRA_HAND_EN = {
     "2.1": (
-        "Lesson: Arjuna sits in tears, and only then does the teaching begin. Grief is allowed to be seen.\n\n"
-        "Try this: when someone in the family is crying, do not rush to lecture. Sit first.\n\n"
-        "Today: a student who just saw a bad mark may not need a speech. Sit beside them, then ask what help they want."
+        "Lesson: Arjuna is crying, and nobody rushes to fix him. The teaching waits until his grief has been seen.\n\n"
+        "Try this: if someone at home is crying, put the advice down. Sit close. Let them finish the tears.\n\n"
+        "Today: your child comes home with a bad mark and a wet face. You do not need a speech. Sit beside them. Then ask what help they actually want."
     ),
     "2.2": (
         "Lesson: The question is why courage left at the moment it was needed.\n\n"
@@ -733,9 +733,9 @@ EXTRA_HAND_HI = {
         "आज: बुरी खबर के बाद ज़रूरत हो तो उनके साथ फर्श पर बैठ जाओ। पहले साथ, बाद में हल।"
     ),
     "2.1": (
-        "पाठ: अर्जुन आँसुओं में बैठे हैं, और उसके बाद ही सीख शुरू होती है। दुख को दिखने दिया जाता है।\n\n"
-        "आजमाएँ: घर में कोई रो रहा हो तो भाषण मत दो। पहले बैठो।\n\n"
-        "आज: खराब अंक देखने वाले विद्यार्थी को भाषण नहीं, साथ चाहिए। पास बैठो, फिर पूछो क्या मदद चाहिए।"
+        "पाठ: अर्जुन रो रहे हैं, और कोई उन्हें ठीक करने नहीं दौड़ता। सीख तब शुरू होती है जब उनका दुख दिख जाता है।\n\n"
+        "आजमाएँ: घर में कोई रो रहा हो तो सलाह रख दो। पास बैठो। आँसू पूरे होने दो।\n\n"
+        "आज: बच्चा खराब अंक और भीगी आँखें लेकर आए तो भाषण मत दो। पास बैठो, फिर पूछो सच में क्या मदद चाहिए।"
     ),
     "2.4": (
         "पाठ: अर्जुन पूछते हैं कि जिनका वे सबसे ज़्यादा आदर करते हैं, उन पर बाण कैसे चलाएँ। प्रेम और कर्तव्य दो दिशाओं में खींच रहे हैं।\n\n"

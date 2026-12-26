@@ -286,7 +286,7 @@ Import [anki38/gita-verses-dataset](https://github.com/anki38/gita-verses-datase
 
 ### Sign-in
 
-Google through Supabase Auth. FastAPI verifies the JWT on every private route. First login creates a profile. The user must confirm 18+ before creating or joining a family. Local mode uses a separate sign-up and log-in. Sign-up issues a return code. Log-in restores that account and never creates a new one.
+Google through Supabase Auth. FastAPI verifies the JWT on every private route. First login creates a profile. The user must confirm 18+ before creating or joining a family. Local mode uses a separate sign-up and log-in. Sign-up takes an email and a password the person chooses. The password is stored as a PBKDF2 hash. Log-in restores that account and never creates a new one. An older local account can move to email login once.
 
 ### Roles
 
@@ -304,8 +304,8 @@ Google through Supabase Auth. FastAPI verifies the JWT on every private route. F
 
 - Family routes use a membership dependency and return 404 for outsiders.
 - Invite tokens: 32-byte random, stored as SHA-256, 7-day expiry, revocable.
-- Member invite URL: `/join/{slug}#{token}`. The slug is decoration. The token is the secret.
-- Family join code: 8 characters, hashed for lookup, sealed for the keeper, rotatable. Join stays pending until the keeper approves.
+- Member invite URL: `/join/{slug}#{token}`. The slug is decoration. The token is the secret. This is the main join path: WhatsApp link or QR. The person taps, then waits for keeper approval.
+- Family join code: 8 characters, hashed for lookup, sealed for the keeper, rotatable. Backup only, for when a link cannot be opened. Join stays pending until the keeper approves.
 - Save the hash token in `sessionStorage` before the Google redirect.
 - Elder session: FastAPI validates the invite, then issues a short-lived elder token scoped to that question.
 - Keeper re-authenticates before export.
@@ -416,7 +416,7 @@ REST returns base64 audio. Decode and store MP3. Max 2,500 characters per reques
 - Google sign-in, 18+ gate, profile name and preset avatar
 - 18 chapters, 700 verses, meaning, Listen
 - Today: read, Done, progress
-- Create family, family join code, keeper approval
+- Create family, WhatsApp join link or QR, keeper approval
 - Ask about a verse, elder link, consent, record, save original, play
 - Member record path
 - Keeper approval of elder answers

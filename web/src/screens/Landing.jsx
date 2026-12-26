@@ -20,6 +20,7 @@ export default function Landing() {
   const joining = Boolean(sessionStorage.getItem("gkg_invite"));
 
   useEffect(() => {
+    window.scrollTo(0, 0);
     document.documentElement.classList.add("landing-mode");
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", "#070707");

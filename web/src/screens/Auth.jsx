@@ -8,13 +8,17 @@ export default function Auth({ mode, onReady }) {
   const signup = mode === "signup";
   const finish = mode === "finish";
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [code, setCode] = useState("");
   const [adult, setAdult] = useState(false);
   const [language, setLanguage] = useState("en");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [savedCode, setSavedCode] = useState("");
   const [google, setGoogle] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [olderAccount, setOlderAccount] = useState(false);
   const joining = Boolean(sessionStorage.getItem("gkg_invite") || sessionStorage.getItem("gkg_join_code"));
 
   useEffect(() => {
@@ -52,8 +56,20 @@ export default function Auth({ mode, onReady }) {
       setError("Please confirm you are 18 or older.");
       return;
     }
-    if (!name.trim()) {
+    if ((signup || finish || olderAccount) && !name.trim()) {
       setError("Please enter your name.");
+      return;
+    }
+    if (!finish && !email.trim()) {
+      setError("Please enter your email.");
+      return;
+    }
+    if (!finish && password.length < 8) {
+      setError("Use a password with at least 8 characters.");
+      return;
+    }
+    if ((signup || olderAccount) && password !== confirm) {
+      setError("The two passwords do not match.");
       return;
     }
     setBusy(true);
@@ -70,63 +86,43 @@ export default function Auth({ mode, onReady }) {
       if (signup) {
         const data = await api("/auth/signup", {
           method: "POST",
-          body: { display_name: name.trim(), language, adult_confirmed: true },
+          body: {
+            display_name: name.trim(),
+            email: email.trim(),
+            password,
+            language,
+            adult_confirmed: true,
+          },
         });
         setToken(data.token);
-        setSavedCode(data.login_code);
+        onReady();
+        return;
+      }
+      if (olderAccount) {
+        const data = await api("/auth/upgrade", {
+          method: "POST",
+          body: {
+            display_name: name.trim(),
+            login_code: code.trim(),
+            email: email.trim(),
+            password,
+          },
+        });
+        setToken(data.token);
+        onReady();
         return;
       }
       const data = await api("/auth/login", {
         method: "POST",
-        body: { display_name: name.trim(), login_code: code.trim() || null },
+        body: { email: email.trim(), password },
       });
       setToken(data.token);
-      if (data.login_code) {
-        setSavedCode(data.login_code);
-        return;
-      }
       onReady();
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
     }
-  }
-
-  if (savedCode) {
-    return (
-      <main className="landing auth-page">
-        <nav className="landing-nav">
-          <Link className="brand" to="/">
-            <img src="/mark.svg" alt="" />
-            Ghar Ki Gita
-          </Link>
-        </nav>
-        <section className="auth-split">
-          <figure className="auth-drawing">
-            <img src="/art/family-circle.webp" alt="Hand-drawn family sitting together" />
-          </figure>
-          <div className="auth-card">
-            <p className="kicker">Save this</p>
-            <h1 className="display display-lg">Your return code</h1>
-            <p className="lede">
-              Log in later with your name and this code. It is the key to this account on this house.
-            </p>
-            <p className="family-code">{savedCode}</p>
-            <button
-              className="btn wide"
-              type="button"
-              onClick={() => navigator.clipboard.writeText(savedCode).catch(() => {})}
-            >
-              Copy return code
-            </button>
-            <button className="btn saffron wide" type="button" onClick={onReady}>
-              I saved it. Enter the house
-            </button>
-          </div>
-        </section>
-      </main>
-    );
   }
 
   return (
@@ -152,18 +148,20 @@ export default function Auth({ mode, onReady }) {
         </figure>
 
         <form className="auth-card" onSubmit={submit}>
-          <p className="kicker">{finish ? "One last step" : signup ? "Sign up" : "Log in"}</p>
+          <p className="kicker">{finish ? "One last step" : signup ? "Sign up" : olderAccount ? "Older account" : "Log in"}</p>
           <h1 className="display display-lg">
-            {finish ? "Finish your account" : signup ? "Open a new house" : "Welcome back"}
+            {finish ? "Finish your account" : signup ? "Open a new house" : olderAccount ? "Move to email login" : "Welcome back"}
           </h1>
           <p className="lede">
             {finish
               ? "Tell the family the name they know, and confirm you are 18 or older."
               : signup
-                ? "Create an account to read, ask the family, and keep their voices."
+                ? "Use your email and a password you choose. You stay signed in on this phone."
                 : google
                   ? "Continue with the Google account you used before."
-                  : "Enter the name and return code from when you signed up. Logging in never creates a new account."}
+                  : olderAccount
+                    ? "Enter the older name and return code once, then choose an email and password for later."
+                    : "Log in with the email and password from when you signed up. Logging in never creates a new account."}
           </p>
           {joining ? <p className="fine">After this, you can ask to join the family.</p> : null}
 
@@ -175,19 +173,22 @@ export default function Auth({ mode, onReady }) {
 
           {!google || finish ? (
             <>
-              <label className="field">
-                <span>Your name</span>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={signup ? "Asha" : "The name you signed up with"}
-                  autoFocus
-                />
-              </label>
-
-              {!signup && !finish ? (
+              {signup || finish || olderAccount ? (
                 <label className="field">
-                  <span>Return code</span>
+                  <span>Your name</span>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Asha"
+                    autoComplete="name"
+                    autoFocus
+                  />
+                </label>
+              ) : null}
+
+              {olderAccount ? (
+                <label className="field">
+                  <span>Older return code</span>
                   <input
                     value={code}
                     onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -195,7 +196,54 @@ export default function Auth({ mode, onReady }) {
                     autoCapitalize="characters"
                     autoCorrect="off"
                     spellCheck="false"
+                    autoComplete="off"
                   />
+                </label>
+              ) : null}
+
+              {!finish ? (
+                <label className="field">
+                  <span>Email</span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@family.com"
+                    autoComplete="email"
+                    autoFocus={!signup && !olderAccount}
+                  />
+                </label>
+              ) : null}
+
+              {!finish ? (
+                <label className="field">
+                  <span>Password</span>
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    autoComplete={signup || olderAccount ? "new-password" : "current-password"}
+                  />
+                </label>
+              ) : null}
+
+              {signup || olderAccount ? (
+                <label className="field">
+                  <span>Confirm password</span>
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    autoComplete="new-password"
+                  />
+                </label>
+              ) : null}
+
+              {!finish ? (
+                <label className="check">
+                  <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+                  <span>Show password</span>
                 </label>
               ) : null}
 
@@ -217,10 +265,16 @@ export default function Auth({ mode, onReady }) {
 
               {error ? <p className="fine">{error}</p> : null}
               <button className="btn wide" disabled={busy} type="submit">
-                {busy ? "Opening…" : finish ? "Enter the house" : signup ? "Create account" : "Log in"}
+                {busy ? "Opening…" : finish ? "Enter the house" : signup ? "Create account" : olderAccount ? "Save email login" : "Log in"}
               </button>
             </>
           ) : error ? <p className="fine">{error}</p> : null}
+
+          {!finish && !signup && !google ? (
+            <button className="btn ghost wide" type="button" onClick={() => { setOlderAccount((value) => !value); setError(""); }}>
+              {olderAccount ? "Use email and password" : "I signed up earlier with a return code"}
+            </button>
+          ) : null}
 
           {finish ? null : (
             <p className="fine">

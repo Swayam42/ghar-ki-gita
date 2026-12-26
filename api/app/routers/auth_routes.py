@@ -9,6 +9,8 @@ from app.auth import (
     ensure_profile,
     login_local_account,
     public_profile,
+    set_login_details,
+    upgrade_local_account,
 )
 from app.config import get_settings
 from app.db import get_db, utcnow
@@ -19,13 +21,27 @@ router = APIRouter()
 
 class SignupBody(BaseModel):
     display_name: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
     language: str = "en"
     adult_confirmed: bool = False
 
 
 class LoginBody(BaseModel):
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UpgradeBody(BaseModel):
     display_name: str = Field(min_length=1, max_length=80)
-    login_code: str | None = Field(default=None, max_length=16)
+    login_code: str = Field(min_length=4, max_length=16)
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class CredentialsBody(BaseModel):
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class DemoLogin(BaseModel):
@@ -68,7 +84,7 @@ def signup(body: SignupBody, request: Request):
     name = body.display_name.strip()
     if not name:
         raise HTTPException(400, "Enter your name")
-    return create_local_account(name, body.language)
+    return create_local_account(name, body.language, body.email, body.password)
 
 
 @router.post("/auth/login")
@@ -76,7 +92,22 @@ def login(body: LoginBody, request: Request):
     if not get_settings().is_local:
         raise HTTPException(404, "Not found")
     limit(request, "login", 10)
-    return login_local_account(body.display_name, body.login_code)
+    return login_local_account(body.email, body.password)
+
+
+@router.post("/auth/upgrade")
+def upgrade(body: UpgradeBody, request: Request):
+    if not get_settings().is_local:
+        raise HTTPException(404, "Not found")
+    limit(request, "upgrade", 10)
+    return upgrade_local_account(body.display_name, body.login_code, body.email, body.password)
+
+
+@router.post("/me/login-details")
+def login_details(body: CredentialsBody, user=Depends(current_user)):
+    if not get_settings().is_local:
+        raise HTTPException(404, "Not found")
+    return set_login_details(user, body.email, body.password)
 
 
 @router.post("/auth/demo")
