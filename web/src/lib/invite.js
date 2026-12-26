@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 
 export function joinMessage(familyName, url) {
-  return `Namaste. Tap this link to join ${familyName} on Ghar Ki Gita. After it opens, I will approve you. You do not need to type a code.\n${url}`;
+  return `Namaste. Tap this link to join ${familyName} on Ghar Ki Gita. Fill in your details and you are in. You do not need to type a code.\n${url}`;
 }
 
 export async function makeJoinQr(url) {

@@ -154,6 +154,8 @@ def current_user(authorization: Annotated[str | None, Header()] = None) -> dict:
     payload = decode_token(token)
     if payload.get("kind") == "elder":
         raise HTTPException(401, "Sign in again")
+    if payload.get("kind") not in (None, "user", "authenticated"):
+        raise HTTPException(401, "Sign in again")
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(401, "Sign in again")

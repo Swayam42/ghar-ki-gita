@@ -78,7 +78,7 @@ def auth_config():
 def signup(body: SignupBody, request: Request):
     if not get_settings().is_local:
         raise HTTPException(404, "Not found")
-    limit(request, "signup", 10)
+    limit(request, "signup", 8, 600)
     if not body.adult_confirmed:
         raise HTTPException(400, "Confirm you are 18 or older")
     name = body.display_name.strip()
@@ -91,7 +91,7 @@ def signup(body: SignupBody, request: Request):
 def login(body: LoginBody, request: Request):
     if not get_settings().is_local:
         raise HTTPException(404, "Not found")
-    limit(request, "login", 10)
+    limit(request, "login", 8, 600)
     return login_local_account(body.email, body.password)
 
 
@@ -99,7 +99,7 @@ def login(body: LoginBody, request: Request):
 def upgrade(body: UpgradeBody, request: Request):
     if not get_settings().is_local:
         raise HTTPException(404, "Not found")
-    limit(request, "upgrade", 10)
+    limit(request, "upgrade", 5, 600)
     return upgrade_local_account(body.display_name, body.login_code, body.email, body.password)
 
 
@@ -111,9 +111,10 @@ def login_details(body: CredentialsBody, user=Depends(current_user)):
 
 
 @router.post("/auth/demo")
-def demo_login(body: DemoLogin):
+def demo_login(body: DemoLogin, request: Request):
     if not get_settings().is_local:
         raise HTTPException(404, "Not found")
+    limit(request, "demo", 40, 60)
     from app.auth import create_demo_user
 
     return create_demo_user(body.display_name.strip())

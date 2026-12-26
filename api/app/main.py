@@ -3,7 +3,7 @@ import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 API_ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +19,9 @@ from worker.main import loop as worker_loop
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings = get_settings()
+    if not settings.is_local and settings.app_secret in ("", "dev-only-change-me"):
+        raise RuntimeError("APP_SECRET must be set in production")
     init_db()
     with get_db() as db:
         row = db.execute("select count(*) as n from verses").fetchone()
@@ -42,6 +45,16 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
+    return response
 
 app.include_router(auth_routes.router)
 app.include_router(verses.router)

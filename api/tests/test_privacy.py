@@ -20,10 +20,17 @@ def test_pending_and_outsider_cannot_read_family():
             json={"kind": "member"},
         ).json()
 
-        pending = _login(client, "Pending")
-        joined = client.post("/join", headers=pending, json={"token": invite["token"]})
+        guest = _login(client, "Guest")
+        joined = client.post("/join", headers=guest, json={"token": invite["token"]})
         assert joined.status_code == 200
-        assert joined.json()["status"] == "pending"
+        assert joined.json()["status"] == "active"
+        opened = client.get(f"/families/{family_id}/memories", headers=guest)
+        assert opened.status_code == 200
+
+        pending = _login(client, "Pending")
+        asked = client.post("/join", headers=pending, json={"code": family["join_code"]})
+        assert asked.status_code == 200
+        assert asked.json()["status"] == "pending"
         denied_pending = client.get(f"/families/{family_id}/memories", headers=pending)
         assert denied_pending.status_code == 404
 

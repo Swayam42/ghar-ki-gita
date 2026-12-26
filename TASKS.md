@@ -9,7 +9,7 @@ Status: local complete, cloud pending
 - [x] Repo skeleton, `.gitignore`, `.env.example`
 - [x] FastAPI `/health`, demo `/me`, verse import
 - [x] Separate local sign-up and log-in, with email and a password
-- [x] Family join code, pending approval, keeper rotate
+- [x] Family join code, keeper rotate. Invite-link join is immediate. Code join stays pending
 - [x] Supabase JWT verify, private bucket setup script, and production fail-closed config
 - [x] 700 verses in the local database
 - [ ] GitHub repository
@@ -31,9 +31,9 @@ Status: local complete
 
 Status: local complete
 
-- [x] Create family, invite, pending approval, keeper tools
-- [x] WhatsApp join link and QR as the main invite path
-- [x] Short family code for join, hashed and sealed, keeper-only backup
+- [x] Create family, invite, keeper tools
+- [x] WhatsApp join link and QR as the main invite path. Signup or login from that link joins the family
+- [x] Short family code for join, hashed and sealed, keeper-only backup. Code join stays pending until the keeper approves
 - [x] Outsider family routes return 404
 - [x] Family invite is one control: WhatsApp, Link, or Nearby
 - [x] Members who are in the app can see who is here and ask them to share

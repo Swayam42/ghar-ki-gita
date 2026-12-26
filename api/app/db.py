@@ -60,6 +60,10 @@ class Cursor:
             return [dict(r) for r in rows]
         return [dict(r) for r in rows]
 
+    @property
+    def rowcount(self) -> int:
+        return int(self.raw.rowcount or 0)
+
 
 class Connection:
     def __init__(self, raw: Any, postgres: bool):

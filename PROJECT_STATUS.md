@@ -34,7 +34,7 @@ Last updated: 26 December 2026
 
 - Sign up creates an account with email and a password. Log in restores that account and does not create a new one
 - Today, Done, chapters, and verse screens work
-- Family create issues a WhatsApp join link and QR. Join stays pending until the keeper approves. A typed family code is backup only. Members never see the code
+- Family create issues a WhatsApp join link and QR. Tapping the link, then signing up or logging in, joins that family as an active member. A typed family code is backup only and still waits for the keeper. Members never see the code
 - Elder link opens one question with consent
 - Original audio upload stores a checksum and becomes playable
 - Outsider family access returns 404
@@ -43,9 +43,10 @@ Last updated: 26 December 2026
 - Opening a verse no longer queues Bulbul. Listen asks for one cached Sanskrit clip and later plays reuse that file
 - Each verse has a play/pause timeline. The recitation uses Bulbul v4 Flash once, then the stored MP3
 - Family answers use Saaras Batch only. Repeat confirm does not start a second job
-- Backend tests: 19 passed, including privacy, cache reuse, verse neighbors, Sarvam credit guards, email login restore, older-account upgrade, family-code join, who is here, and private translation
+- Backend tests: 20 passed, including privacy, cache reuse, verse neighbors, Sarvam credit guards, email login restore, older-account upgrade, family-code join, invite-link join, who is here, and private translation
 - Browser: sign out landed at the top of the homepage, a new account saw Start 1.1, Family used one invite control with WhatsApp, Link, and Nearby, two members saw each other as here, and Ask to share sent a question
 - Elder link uses the dark dotted theme. Voices are filed under the verse, then under the person who spoke. A translate icon switches a transcript into the member's language
+- Browser: an invite link opened signup, a new account filled in details, and landed inside Link House with no keeper wait. Logging in from the same link also entered the family. The joined member could read memories and did not see the family code
 - `/health` reports 700 verses, Sarvam on, and cached Bulbul clips
 - Live Listen plays the cached Bulbul v4 Flash recitation of verse 1.1
 - Live Saaras Batch returned a transcript. Live Sarvam Translate returned Hindi text

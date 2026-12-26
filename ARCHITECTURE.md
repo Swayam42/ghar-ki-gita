@@ -304,7 +304,7 @@ Google through Supabase Auth. FastAPI verifies the JWT on every private route. F
 
 - Family routes use a membership dependency and return 404 for outsiders.
 - Invite tokens: 32-byte random, stored as SHA-256, 7-day expiry, revocable.
-- Member invite URL: `/join/{slug}#{token}`. The slug is decoration. The token is the secret. This is the main join path: WhatsApp link or QR. The person taps, then waits for keeper approval.
+- Member invite URL: `/join/{slug}#{token}`. The slug is decoration. The token is the secret. This is the main join path: WhatsApp link or QR. The person taps, signs up or logs in, and joins as an active member.
 - Family join code: 8 characters, hashed for lookup, sealed for the keeper, rotatable. Backup only, for when a link cannot be opened. Join stays pending until the keeper approves.
 - Save the hash token in `sessionStorage` before the Google redirect.
 - Elder session: FastAPI validates the invite, then issues a short-lived elder token scoped to that question.
@@ -416,7 +416,7 @@ REST returns base64 audio. Decode and store MP3. Max 2,500 characters per reques
 - Google sign-in, 18+ gate, profile name and preset avatar
 - 18 chapters, 700 verses, meaning, Listen
 - Today: read, Done, progress
-- Create family, WhatsApp join link or QR, keeper approval
+- Create family, WhatsApp join link or QR, invite-link join, keeper approval for the typed backup code
 - Ask about a verse, elder link, consent, record, save original, play
 - Member record path
 - Keeper approval of elder answers

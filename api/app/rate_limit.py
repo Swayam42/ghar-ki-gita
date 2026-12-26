@@ -6,6 +6,10 @@ from fastapi import HTTPException, Request
 _hits: dict[str, deque] = defaultdict(deque)
 
 
+def reset() -> None:
+    _hits.clear()
+
+
 def limit(request: Request, key: str, max_hits: int, window_s: int = 60) -> None:
     ip = request.client.host if request.client else "unknown"
     bucket = f"{key}:{ip}"

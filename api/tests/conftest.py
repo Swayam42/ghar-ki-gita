@@ -10,5 +10,10 @@ if str(API_ROOT) not in sys.path:
 os.environ["SARVAM_API_KEY"] = ""
 
 from app.config import get_settings
+from app.rate_limit import reset as reset_rate_limit
 
 get_settings.cache_clear()
+
+
+def pytest_runtest_setup():
+    reset_rate_limit()

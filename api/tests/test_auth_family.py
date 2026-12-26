@@ -44,6 +44,20 @@ def test_login_does_not_create_an_account():
 
         bad = client.post("/auth/login", json={"email": email, "password": "wrong-password"})
         assert bad.status_code == 401
+        unknown = client.post("/auth/login", json={"email": "missing.person@example.com", "password": "wrong-password"})
+        assert unknown.status_code == 401
+        assert unknown.json()["detail"] == bad.json()["detail"]
+
+        underage = client.post(
+            "/auth/signup",
+            json={
+                "display_name": "Young",
+                "email": _email("young"),
+                "password": "family-house",
+                "adult_confirmed": False,
+            },
+        )
+        assert underage.status_code == 400
 
         restored = client.post("/auth/login", json={"email": email.upper(), "password": "family-house"})
         assert restored.status_code == 200
@@ -167,10 +181,7 @@ def test_family_members_can_see_who_is_here():
         ).json()
         joined = client.post("/join", headers=guest_headers, json={"token": invite["token"]})
         assert joined.status_code == 200
-        client.post(
-            f"/families/{family['id']}/members/{guest['profile']['id']}",
-            headers=keeper_headers,
-        )
+        assert joined.json()["status"] == "active"
         client.get("/me", headers=guest_headers)
         detail = client.get(f"/families/{family['id']}", headers=keeper_headers).json()
         names = {member["display_name"]: member for member in detail["members"]}
@@ -178,3 +189,85 @@ def test_family_members_can_see_who_is_here():
         assert names["Here Guest"]["here"] is True
         assert "email" not in names["Here Guest"]
         assert "last_seen_at" not in names["Here Guest"]
+
+
+def test_invite_link_joins_immediately_and_fails_closed():
+    with TestClient(app) as client:
+        keeper = _signup(client, "Invite Keeper", _email("invite.keeper")).json()
+        keeper_headers = {"Authorization": f"Bearer {keeper['token']}"}
+        family = client.post("/families", headers=keeper_headers, json={"name": "Invite Ghar"}).json()
+        invite = client.post(
+            f"/families/{family['id']}/invites",
+            headers=keeper_headers,
+            json={"kind": "member"},
+        ).json()
+
+        guest = _signup(client, "Invite Guest", _email("invite.guest")).json()
+        guest_headers = {"Authorization": f"Bearer {guest['token']}"}
+
+        missing = client.post("/join", headers=guest_headers, json={"token": "short"})
+        assert missing.status_code == 404
+
+        wrong_slug = client.post(
+            "/join",
+            headers=guest_headers,
+            json={"token": invite["token"], "slug": "not-this-family"},
+        )
+        assert wrong_slug.status_code == 404
+
+        joined = client.post(
+            "/join",
+            headers=guest_headers,
+            json={"token": invite["token"], "slug": family["slug"]},
+        )
+        assert joined.status_code == 200
+        assert joined.json()["status"] == "active"
+        opened = client.get(f"/families/{family['id']}", headers=guest_headers)
+        assert opened.status_code == 200
+        assert "join_code" not in opened.json()
+        memories = client.get(f"/families/{family['id']}/memories", headers=guest_headers)
+        assert memories.status_code == 200
+
+        again = client.post("/join", headers=guest_headers, json={"token": invite["token"]})
+        assert again.status_code == 200
+        assert again.json()["status"] == "active"
+
+        revoked = client.post(
+            f"/families/{family['id']}/invites",
+            headers=keeper_headers,
+            json={"kind": "member"},
+        ).json()
+        client.delete(
+            f"/families/{family['id']}/invites/{revoked['id']}",
+            headers=keeper_headers,
+        )
+        late = _signup(client, "Late Invite", _email("late.invite")).json()
+        blocked = client.post(
+            "/join",
+            headers={"Authorization": f"Bearer {late['token']}"},
+            json={"token": revoked["token"]},
+        )
+        assert blocked.status_code == 404
+
+        outsider = _signup(client, "Invite Outsider", _email("invite.outsider")).json()
+        denied = client.get(
+            f"/families/{family['id']}/memories",
+            headers={"Authorization": f"Bearer {outsider['token']}"},
+        )
+        assert denied.status_code == 404
+
+        removed = client.delete(
+            f"/families/{family['id']}/members/{guest['profile']['id']}",
+            headers=keeper_headers,
+        )
+        assert removed.status_code == 200
+        fresh = client.post(
+            f"/families/{family['id']}/invites",
+            headers=keeper_headers,
+            json={"kind": "member"},
+        ).json()
+        back = client.post("/join", headers=guest_headers, json={"token": fresh["token"]})
+        assert back.status_code == 200
+        assert back.json()["status"] == "pending"
+        still_out = client.get(f"/families/{family['id']}", headers=guest_headers)
+        assert still_out.status_code == 404

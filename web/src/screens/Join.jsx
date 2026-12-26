@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
+import { rememberFamily } from "../lib/family";
 import { applyPrefs } from "../lib/prefs";
+
+function inviteToken(hash) {
+  if (hash) {
+    sessionStorage.setItem("gkg_invite", hash);
+    window.history.replaceState(null, "", window.location.pathname);
+    return hash;
+  }
+  return sessionStorage.getItem("gkg_invite") || "";
+}
 
 export default function Join({ onNeedAuth }) {
   const { slug } = useParams();
@@ -21,13 +31,12 @@ export default function Join({ onNeedAuth }) {
   }, []);
 
   useEffect(() => {
-    if (hash) sessionStorage.setItem("gkg_invite", hash);
-    const token = sessionStorage.getItem("gkg_invite");
+    const token = inviteToken(hash);
     if (!getToken()) {
-      const path = slug ? `/join/${slug}${hash ? `#${hash}` : ""}` : "/join";
+      const path = slug ? `/join/${slug}` : "/join";
       sessionStorage.setItem("gkg_join_path", path);
       onNeedAuth();
-      navigate("/login", { replace: true });
+      navigate(token ? "/signup" : "/login", { replace: true });
       return;
     }
     if (token) {
@@ -36,8 +45,9 @@ export default function Join({ onNeedAuth }) {
         .then((data) => {
           sessionStorage.removeItem("gkg_invite");
           sessionStorage.removeItem("gkg_join_path");
-          setStatus(data.status === "pending" ? `Request sent to ${data.name}.` : `You are in ${data.name}.`);
-          setTimeout(() => navigate("/family"), 900);
+          rememberFamily(data.family_id);
+          setStatus(data.status === "active" ? `You are in ${data.name}.` : `Request sent to ${data.name}.`);
+          setTimeout(() => navigate("/family"), 700);
         })
         .catch((err) => {
           sessionStorage.removeItem("gkg_join_path");
@@ -59,8 +69,9 @@ export default function Join({ onNeedAuth }) {
       const data = await api("/join", { method: "POST", body: { code: code.trim() } });
       sessionStorage.removeItem("gkg_join_code");
       sessionStorage.removeItem("gkg_join_path");
-      setStatus(data.status === "pending" ? `Request sent to ${data.name}.` : `You are in ${data.name}.`);
-      setTimeout(() => navigate("/family"), 900);
+      rememberFamily(data.family_id);
+      setStatus(data.status === "active" ? `You are in ${data.name}.` : `Request sent to ${data.name}.`);
+      setTimeout(() => navigate("/family"), 700);
     } catch (err) {
       setStatus(err.message);
     } finally {
@@ -73,7 +84,7 @@ export default function Join({ onNeedAuth }) {
       <main className="landing">
         <section className="band">
           <p className="kicker">Join</p>
-          <h1 className="display display-lg">{status || "Asking to join…"}</h1>
+          <h1 className="display display-lg">{status || "Joining the family…"}</h1>
         </section>
       </main>
     );
@@ -95,7 +106,7 @@ export default function Join({ onNeedAuth }) {
           <p className="kicker">Join a family</p>
           <h1 className="display display-lg">Open the link they sent</h1>
           <p className="lede">
-            Ask the keeper to send the join link on WhatsApp. Tap it. You stay outside until they approve you.
+            Ask the keeper to send the join link on WhatsApp. Tap it, fill in your details, and you are in.
           </p>
           {showCode ? (
             <form className="stack" onSubmit={submit}>

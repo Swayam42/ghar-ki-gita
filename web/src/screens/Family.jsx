@@ -5,6 +5,7 @@ import Recorder from "../components/Recorder";
 import VerseFolders from "../components/VerseFolders";
 import { PageSkeleton } from "../components/Skeleton";
 import { api, uploadBlob } from "../lib/api";
+import { pickFamily, rememberFamily } from "../lib/family";
 import { deleteLocalRecording, saveLocalRecording } from "../lib/idb";
 import { makeJoinQr, shareJoinLink } from "../lib/invite";
 
@@ -34,7 +35,7 @@ export default function Family() {
     setMe(profile);
     const list = await api("/families");
     setFamilies(list);
-    const current = list.find((item) => item.status === "active") || list[0];
+    const current = pickFamily(list);
     if (!current) {
       setFamily(null);
       setMemories([]);
@@ -65,7 +66,8 @@ export default function Family() {
 
   async function createFamily(event) {
     event.preventDefault();
-    await api("/families", { method: "POST", body: { name } });
+    const created = await api("/families", { method: "POST", body: { name } });
+    rememberFamily(created.id);
     await refresh();
   }
 
@@ -92,17 +94,17 @@ export default function Family() {
     const url = await ensureInviteUrl();
     try {
       const how = await shareJoinLink(family.name, url);
-      setCopied(how === "shared" ? "Join link ready to send." : "WhatsApp opened with the join link. They only need to tap it.");
+      setCopied(how === "shared" ? "Join link ready to send." : "WhatsApp opened with the join link. They tap it, fill in details, and they are in.");
     } catch {
       await navigator.clipboard.writeText(url).catch(() => {});
-      setCopied("Join link copied. Send it on WhatsApp. They only need to tap it.");
+      setCopied("Join link copied. Send it on WhatsApp. They tap it, fill in details, and they are in.");
     }
   }
 
   async function copyJoinLink() {
     const url = await ensureInviteUrl();
     await navigator.clipboard.writeText(url).catch(() => {});
-    setCopied("Join link copied. Send it on WhatsApp. They only need to tap it.");
+    setCopied("Join link copied. Send it on WhatsApp. They tap it, fill in details, and they are in.");
   }
 
   async function showQr() {
@@ -168,7 +170,7 @@ export default function Family() {
         </form>
         <div className="card stack">
           <p className="kicker">Join</p>
-          <p className="lede">Ask the keeper to send the join link. Tap it, then wait to be approved.</p>
+          <p className="lede">Ask the keeper to send the join link. Tap it, fill in your details, and you are in.</p>
           {showJoinCode ? (
             <form className="stack" onSubmit={askToJoin}>
               <label className="field">

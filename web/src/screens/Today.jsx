@@ -7,6 +7,7 @@ import ProgressRing from "../components/ProgressRing";
 import TranslateToggle from "../components/TranslateToggle";
 import { PageSkeleton } from "../components/Skeleton";
 import { api, getToken } from "../lib/api";
+import { pickFamily } from "../lib/family";
 
 function greeting() {
   const hour = new Date().getHours();
@@ -58,7 +59,7 @@ export default function Today() {
       setVerse(today);
       setMe(profile);
       setAudioUrl(today.audio_url || null);
-      const current = families.find((item) => item.status === "active") || families[0] || null;
+      const current = pickFamily(families);
       if (!current) {
         setFamily(null);
         setMemories([]);

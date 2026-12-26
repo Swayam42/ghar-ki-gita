@@ -163,7 +163,7 @@ export default function Auth({ mode, onReady }) {
                     ? "Enter the older name and return code once, then choose an email and password for later."
                     : "Log in with the email and password from when you signed up. Logging in never creates a new account."}
           </p>
-          {joining ? <p className="fine">After this, you can ask to join the family.</p> : null}
+          {joining ? <p className="fine">After this, you will enter the family.</p> : null}
 
           {google && !finish ? (
             <button className="btn wide" type="button" disabled={busy} onClick={googleEnter}>

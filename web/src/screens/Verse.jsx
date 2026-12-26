@@ -5,6 +5,7 @@ import { PageSkeleton } from "../components/Skeleton";
 import VerseFolders from "../components/VerseFolders";
 import VerseReader from "../components/VerseReader";
 import { api } from "../lib/api";
+import { pickFamily } from "../lib/family";
 
 export default function Verse() {
   const { id } = useParams();
@@ -29,7 +30,7 @@ export default function Verse() {
     api("/me").then((profile) => setLanguage(profile.profile?.language || "en")).catch(() => {});
     api("/families").then(async (list) => {
       setFamilies(list);
-      const current = list.find((item) => item.status === "active");
+      const current = pickFamily(list);
       if (!current) {
         setFamily(null);
         setMemories([]);
@@ -69,7 +70,7 @@ export default function Verse() {
   }
 
   async function ask() {
-    const family = families.find((item) => item.status === "active");
+    const family = pickFamily(families);
     if (!family) {
       navigate("/family");
       return;

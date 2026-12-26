@@ -85,28 +85,38 @@ def keeper_join_code(family: dict) -> str:
     return assign_join_code(family["id"])
 
 
+def membership_result(family: dict, status: str) -> dict:
+    return {"family_id": family["id"], "status": status, "name": family["name"]}
+
+
+def write_membership(db, family: dict, user: dict, status: str) -> dict:
+    existing = db.execute(
+        "select * from memberships where family_id = ? and user_id = ?",
+        (family["id"], user["id"]),
+    ).fetchone()
+    if existing and existing["status"] == "active":
+        return membership_result(family, "active")
+    if existing and existing["status"] == "removed" and status == "active":
+        status = "pending"
+    if existing:
+        db.execute(
+            "update memberships set status = ?, role = 'member' where family_id = ? and user_id = ?",
+            (status, family["id"], user["id"]),
+        )
+    else:
+        db.execute(
+            """
+            insert into memberships (family_id, user_id, role, status, created_at)
+            values (?, ?, 'member', ?, ?)
+            """,
+            (family["id"], user["id"], status, utcnow()),
+        )
+    return membership_result(family, status)
+
+
 def request_membership(family: dict, user: dict) -> dict:
     with get_db() as db:
-        existing = db.execute(
-            "select * from memberships where family_id = ? and user_id = ?",
-            (family["id"], user["id"]),
-        ).fetchone()
-        if existing and existing["status"] == "active":
-            return {"family_id": family["id"], "status": "active", "name": family["name"]}
-        if existing:
-            db.execute(
-                "update memberships set status = 'pending', role = 'member' where family_id = ? and user_id = ?",
-                (family["id"], user["id"]),
-            )
-        else:
-            db.execute(
-                """
-                insert into memberships (family_id, user_id, role, status, created_at)
-                values (?, ?, 'member', 'pending', ?)
-                """,
-                (family["id"], user["id"], utcnow()),
-            )
-    return {"family_id": family["id"], "status": "pending", "name": family["name"]}
+        return write_membership(db, family, user, "pending")
 
 
 @router.post("/families")
@@ -285,29 +295,47 @@ def join_family(body: JoinBody, request: Request, user=Depends(current_user)):
         result = request_membership(family, user)
         audit(family["id"], user["id"], "member.join.code")
         return result
-    if not body.token:
-        raise HTTPException(400, "Enter a family code")
-    token_hash = hash_token(body.token)
+    token = (body.token or "").strip()
+    if not token:
+        raise HTTPException(400, "Open the join link, or enter a family code")
+    if len(token) < 20 or len(token) > 128:
+        raise HTTPException(404, "This invite is no longer valid")
+    token_hash = hash_token(token)
+    now = utcnow()
     with get_db() as db:
         invite = db.execute("select * from invites where token_hash = ?", (token_hash,)).fetchone()
         if (
             not invite
             or invite["kind"] != "member"
             or invite.get("revoked_at")
-            or invite["expires_at"] < utcnow()
+            or invite["expires_at"] < now
             or invite["uses"] >= invite["max_uses"]
         ):
             raise HTTPException(404, "This invite is no longer valid")
         family = db.execute("select * from families where id = ?", (invite["family_id"],)).fetchone()
-        if body.slug and family and body.slug != family["slug"]:
+        if not family or (body.slug and body.slug != family["slug"]):
             raise HTTPException(404, "This invite is no longer valid")
         already = db.execute(
             "select status from memberships where family_id = ? and user_id = ?",
             (invite["family_id"], user["id"]),
         ).fetchone()
-        if not already or already["status"] != "active":
-            db.execute("update invites set uses = uses + 1 where id = ?", (invite["id"],))
-    result = request_membership(family, user)
+        if already and already["status"] == "active":
+            return membership_result(family, "active")
+        consumed = db.execute(
+            """
+            update invites
+            set uses = uses + 1
+            where id = ?
+              and kind = 'member'
+              and revoked_at is null
+              and expires_at >= ?
+              and uses < max_uses
+            """,
+            (invite["id"], now),
+        )
+        if consumed.rowcount != 1:
+            raise HTTPException(404, "This invite is no longer valid")
+        result = write_membership(db, family, user, "active")
     audit(invite["family_id"], user["id"], "member.join")
     return result
 
