@@ -91,7 +91,7 @@ def import_all() -> int:
             db.execute(
                 """
                 insert into verse_content (verse_id, lang, example, reviewed)
-                values (?, 'en', ?, 0)
+                values (?, 'en', ?, false)
                 on conflict(verse_id, lang) do update set example = excluded.example
                 """,
                 (verse_id, lived.get("en") or item.get("summary_english")),
@@ -99,7 +99,7 @@ def import_all() -> int:
             db.execute(
                 """
                 insert into verse_content (verse_id, lang, example, reviewed)
-                values (?, 'hi', ?, 0)
+                values (?, 'hi', ?, false)
                 on conflict(verse_id, lang) do update set example = excluded.example
                 """,
                 (verse_id, lived.get("hi") or item.get("summary_hindi")),
