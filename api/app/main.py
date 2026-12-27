@@ -34,14 +34,19 @@ async def lifespan(_app: FastAPI):
 
 
 settings = get_settings()
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in settings.app_origin.split(",")
+    if origin.strip()
+]
+for dev_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+    if dev_origin not in allowed_origins:
+        allowed_origins.append(dev_origin)
+
 app = FastAPI(title="Ghar Ki Gita", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        settings.app_origin,
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
