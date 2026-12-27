@@ -142,11 +142,12 @@ def get_me(user=Depends(current_user)):
             (user["id"],),
         ).fetchone()
         days = {
-            (row["read_on"] or "")[:10]
+            str(row["read_on"])[:10]
             for row in db.execute(
                 "select distinct read_on from reads where user_id = ?",
                 (user["id"],),
             ).fetchall()
+            if row["read_on"]
         }
     streak = 0
     cursor = date.today()

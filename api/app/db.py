@@ -17,6 +17,28 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+def parse_datetime(value: datetime | str | None) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        try:
+            dt = datetime.fromisoformat(str(value))
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def is_expired(value: datetime | str | None) -> bool:
+    dt = parse_datetime(value)
+    if dt is None:
+        return True
+    return dt < datetime.now(timezone.utc)
+
+
 def new_id() -> str:
     return str(uuid4())
 

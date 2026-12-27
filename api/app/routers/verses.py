@@ -250,8 +250,9 @@ def mark_read(body: ReadBody, user=Depends(current_user)):
             raise HTTPException(404, "Not found")
         db.execute(
             """
-            insert or ignore into reads (user_id, verse_id, read_on)
+            insert into reads (user_id, verse_id, read_on)
             values (?, ?, ?)
+            on conflict (user_id, verse_id, read_on) do nothing
             """,
             (user["id"], body.verse_id, date.today().isoformat()),
         )

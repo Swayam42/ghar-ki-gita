@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.auth import audit, current_user, hash_token, member_is_here, require_adult, require_member
-from app.db import get_db, new_id, utcnow
+from app.db import get_db, is_expired, new_id, utcnow
 from app.rate_limit import limit
 from app.security import hash_secret, new_code, seal, unseal
 from app.routers.answers import translation_for
@@ -308,7 +308,7 @@ def join_family(body: JoinBody, request: Request, user=Depends(current_user)):
             not invite
             or invite["kind"] != "member"
             or invite.get("revoked_at")
-            or invite["expires_at"] < now
+            or is_expired(invite["expires_at"])
             or invite["uses"] >= invite["max_uses"]
         ):
             raise HTTPException(404, "This invite is no longer valid")

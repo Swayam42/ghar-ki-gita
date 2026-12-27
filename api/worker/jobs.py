@@ -241,7 +241,7 @@ def build_export(export_id: str) -> None:
             speaker = "".join(ch for ch in answer["speaker_name"] if ch.isalnum() or ch in "-_ ") or "voice"
             folder = root / f"chapter-{answer['chapter']:02d}" / f"verse-{answer['verse']:03d}"
             folder.mkdir(parents=True, exist_ok=True)
-            date = (answer["created_at"] or "")[:10]
+            date = str(answer["created_at"] or "")[:10]
             original_name = Path(answer["original_path"]).name
             original_bytes = get_bytes("family-audio", answer["original_path"])
             (folder / f"{date}_{speaker}.original.{original_name.split('.')[-1]}").write_bytes(original_bytes)

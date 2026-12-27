@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from app.audio_probe import probe_audio
 from app.auth import create_local_token, current_elder, hash_token
 from app.config import get_settings
-from app.db import get_db, new_id, utcnow
+from app.db import get_db, is_expired, new_id, utcnow
 from app.rate_limit import limit
 from app.services.jobs import enqueue
 from app.storage import get_bytes, sha256_bytes, signed_download_url, signed_upload_url
@@ -34,7 +34,7 @@ def load_invite(token: str) -> dict:
         not invite
         or invite["kind"] != "elder"
         or invite.get("revoked_at")
-        or invite["expires_at"] < utcnow()
+        or is_expired(invite["expires_at"])
         or invite["uses"] >= invite["max_uses"]
     ):
         raise HTTPException(404, "This link is no longer valid")
@@ -62,12 +62,12 @@ def elder_session(body: ElderSession, request: Request):
     if question.get("audio_path"):
         audio_url = signed_download_url("verse-audio", question["audio_path"])
     session = create_local_token(
-        invite["id"],
+        str(invite["id"]),
         kind="elder",
         extra={
-            "invite_id": invite["id"],
-            "family_id": invite["family_id"],
-            "question_id": invite["question_id"],
+            "invite_id": str(invite["id"]),
+            "family_id": str(invite["family_id"]),
+            "question_id": str(invite["question_id"]),
         },
     )
     return {

@@ -241,15 +241,12 @@ def touch_presence(user_id: str) -> None:
         db.execute("update profiles set last_seen_at = ? where id = ?", (utcnow(), user_id))
 
 
-def member_is_here(last_seen_at: str | None, window_seconds: int = 90) -> bool:
-    if not last_seen_at:
+def member_is_here(last_seen_at: datetime | str | None, window_seconds: int = 90) -> bool:
+    from app.db import parse_datetime
+
+    seen = parse_datetime(last_seen_at)
+    if not seen:
         return False
-    try:
-        seen = datetime.fromisoformat(last_seen_at)
-    except ValueError:
-        return False
-    if seen.tzinfo is None:
-        seen = seen.replace(tzinfo=timezone.utc)
     return datetime.now(timezone.utc) - seen <= timedelta(seconds=window_seconds)
 
 

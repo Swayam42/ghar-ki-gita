@@ -37,9 +37,15 @@ def import_all() -> int:
         for chapter in chapters:
             db.execute(
                 """
-                insert or replace into chapters (
+                insert into chapters (
                   chapter, name_sanskrit, name_english, name_hindi, verse_count, summary
                 ) values (?, ?, ?, ?, ?, ?)
+                on conflict(chapter) do update set
+                  name_sanskrit = excluded.name_sanskrit,
+                  name_english = excluded.name_english,
+                  name_hindi = excluded.name_hindi,
+                  verse_count = excluded.verse_count,
+                  summary = excluded.summary
                 """,
                 (
                     chapter["chapter"],

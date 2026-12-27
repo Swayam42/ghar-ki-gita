@@ -24,8 +24,10 @@ async def lifespan(_app: FastAPI):
         raise RuntimeError("APP_SECRET must be set in production")
     init_db()
     with get_db() as db:
-        row = db.execute("select count(*) as n from verses").fetchone()
-    import_all()
+        ch_row = db.execute("select count(*) as n from chapters").fetchone()
+        v_row = db.execute("select count(*) as n from verses").fetchone()
+    if not ch_row or ch_row["n"] < 18 or not v_row or v_row["n"] < 700:
+        import_all()
     thread = threading.Thread(target=worker_loop, daemon=True)
     thread.start()
     yield
