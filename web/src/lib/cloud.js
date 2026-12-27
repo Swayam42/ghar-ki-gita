@@ -3,14 +3,23 @@ import { api, setToken } from "./api";
 let clientPromise = null;
 let configPromise = null;
 
-export function loadAuthConfig() {
+const FALLBACK_CONFIG = {
+  mode: "local",
+  google: false,
+  supabase_url: null,
+  supabase_anon_key: null,
+};
+
+export function loadAuthConfig(timeoutMs = 5000) {
   if (!configPromise) {
-    configPromise = api("/auth/config").catch(() => ({
-      mode: "local",
-      google: false,
-      supabase_url: null,
-      supabase_anon_key: null,
-    }));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    configPromise = api("/auth/config", { signal: controller.signal })
+      .catch(() => {
+        configPromise = null;
+        return FALLBACK_CONFIG;
+      })
+      .finally(() => clearTimeout(timer));
   }
   return configPromise;
 }

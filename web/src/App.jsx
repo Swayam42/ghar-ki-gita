@@ -23,7 +23,11 @@ export default function App() {
   const publicElder = location.pathname.startsWith("/elder");
 
   async function loadSession() {
-    await refreshCloudSession();
+    try {
+      await refreshCloudSession();
+    } catch {
+      // Keep opening the app even if the backend is waking up or unreachable.
+    }
     if (!getToken()) {
       setAuthed(false);
       setReady(true);

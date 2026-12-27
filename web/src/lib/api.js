@@ -2,7 +2,7 @@ const TOKEN_KEY = "gkg_token";
 const ELDER_KEY = "gkg_elder";
 
 export function apiBase() {
-  return import.meta.env.VITE_API_URL || "http://localhost:8000";
+  return (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 }
 
 export function getToken() {
@@ -33,7 +33,14 @@ export async function api(path, options = {}) {
   }
   const response = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: options.cache || "no-store" });
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
   if (!response.ok) {
     const message = data?.detail || data?.message || "Something went wrong";
     throw new Error(typeof message === "string" ? message : "Something went wrong");
